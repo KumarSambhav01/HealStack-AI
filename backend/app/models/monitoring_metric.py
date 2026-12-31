@@ -3,9 +3,8 @@ from sqlalchemy import Integer
 from sqlalchemy import Float
 from sqlalchemy import DateTime
 
-from datetime import datetime
-
 from backend.app.core.database import Base
+from backend.app.core.clock import utc_now
 
 
 class MonitoringMetric(Base):
@@ -35,5 +34,5 @@ class MonitoringMetric(Base):
 
     created_at = Column(
         DateTime,
-        default=datetime.utcnow
-    )
+        default=utc_now
+    )

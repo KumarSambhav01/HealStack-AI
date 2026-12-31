@@ -11,6 +11,7 @@ from typing import Callable, Dict, List
 
 from sqlalchemy.orm import Session
 
+from backend.app.core.clock import utc_now
 from backend.app.healing import containers, temp_files
 from backend.app.models.anomaly import Anomaly
 from backend.app.models.incident import Incident
@@ -61,7 +62,7 @@ def _percent(value: float) -> str:
 
 def _change(db: Session, metric: str) -> List[str]:
     """Compare the newest reading with the ones of the last hour."""
-    since = datetime.utcnow() - timedelta(hours=1)
+    since = utc_now() - timedelta(hours=1)
     values = [
         value for (value,) in
         db.query(getattr(MonitoringMetric, metric))

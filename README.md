@@ -1,5 +1,7 @@
 # HealStack AI
 
+[![Tests](https://github.com/KumarSambhav01/HealStack-AI/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/KumarSambhav01/HealStack-AI/actions/workflows/tests.yml)
+
 HealStack AI watches a computer and its Docker containers, notices when something goes wrong, works out the likely cause, fixes what it safely can, and checks that the fix worked.
 
 ![A healed incident, with its likely cause and timeline](docs/images/incident.png)
@@ -157,7 +159,7 @@ All of these are optional and go in `.env`.
 python -m pytest backend/tests
 ```
 
-The tests need the database from step 3. They use a separate database called `healstack_test` and a stand-in for Docker, so your data and containers are not touched.
+The tests need the database from step 3. They use a separate database called `healstack_test` and a stand-in for Docker, so your data and containers are not touched. GitHub also runs them after every push.
 
 ## Project structure
 
@@ -201,4 +203,4 @@ docker-compose.yml PostgreSQL and the demo container
 
 **Kumar Sambhav**, B.Tech in Computer Science and Engineering. [GitHub](https://github.com/KumarSambhav01)
 
-Released under the MIT License.
+Released under the [MIT License](LICENSE).

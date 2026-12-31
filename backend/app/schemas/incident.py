@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from backend.app.healing.policy import recommend_action
 
@@ -40,8 +40,7 @@ class RootCauseResponse(BaseModel):
     confidence: str
     evidence: List[str]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TimelineEvent(BaseModel):
@@ -72,5 +71,4 @@ class IncidentResponse(IncidentBase):
         """The action that may heal this incident, if there is one."""
         return recommend_action(self.incident_type)
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

@@ -1,5 +1,6 @@
 import psutil
-from datetime import datetime
+
+from backend.app.core.clock import utc_now
 
 
 class MetricsCollector:
@@ -13,5 +14,5 @@ class MetricsCollector:
             "cpu_usage": psutil.cpu_percent(interval=1),
             "memory_usage": psutil.virtual_memory().percent,
             "disk_usage": psutil.disk_usage("/").percent,
-            "timestamp": datetime.utcnow().isoformat()
-        }
+            "timestamp": utc_now().isoformat()
+        }

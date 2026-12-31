@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from backend.app.core.config import settings
 from backend.app.core.database import SessionLocal
+from backend.app.core.clock import utc_now
 from backend.app.healing import temp_files
 from backend.app.healing.actions import ACTIONS, Action
 from backend.app.main import app
@@ -363,17 +364,17 @@ def test_temp_folder_that_is_a_link_is_refused(temp_dir, tmp_path):
 def add_metric(db, minutes_ago):
     db.add(MonitoringMetric(
         cpu_usage=1, memory_usage=1, disk_usage=1,
-        created_at=datetime.utcnow() - timedelta(minutes=minutes_ago)
+        created_at=utc_now() - timedelta(minutes=minutes_ago)
     ))
     db.commit()
 
 
 def test_watchdog(db):
-    long_ago = datetime.utcnow() - timedelta(hours=1)
+    long_ago = utc_now() - timedelta(hours=1)
 
     add_metric(db, 10)
     # The backend has only just started: not a stall.
-    check_monitoring(db, datetime.utcnow())
+    check_monitoring(db, utc_now())
     assert db.query(Incident).count() == 0
 
     check_monitoring(db, long_ago)
@@ -442,7 +443,7 @@ def utc(value):
 
 
 def test_time_with_the_backend_off_is_marked(client, db):
-    now = datetime.utcnow()
+    now = utc_now()
     for minutes in (300, 299, 298, 60, 59, 58, 57):
         add_metric(db, minutes)
 

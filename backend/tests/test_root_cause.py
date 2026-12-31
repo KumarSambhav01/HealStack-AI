@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from backend.app.ai_engine import root_cause
+from backend.app.core.clock import utc_now
 from backend.app.models.anomaly import Anomaly
 from backend.app.models.incident import Incident
 from backend.app.models.monitoring_metric import MonitoringMetric
@@ -34,7 +35,7 @@ def programs(monkeypatch):
 
 
 def add_readings(db, cpu_values):
-    now = datetime.utcnow()
+    now = utc_now()
     count = len(cpu_values)
     for i, cpu in enumerate(cpu_values):
         db.add(MonitoringMetric(
@@ -218,15 +219,15 @@ def test_deleting_an_incident_deletes_its_cause(client, db):
 def test_waking_up_is_not_a_stall(db, monkeypatch):
     add_readings(db, [5])
     db.query(MonitoringMetric).update(
-        {"created_at": datetime.utcnow() - timedelta(hours=8)}
+        {"created_at": utc_now() - timedelta(hours=8)}
     )
     db.commit()
     dog = watchdog.MonitoringWatchdog
     monkeypatch.setattr(
-        dog, "_watching_since", datetime.utcnow() - timedelta(hours=9)
+        dog, "_watching_since", utc_now() - timedelta(hours=9)
     )
     monkeypatch.setattr(
-        dog, "_last_cycle", datetime.utcnow() - timedelta(hours=8)
+        dog, "_last_cycle", utc_now() - timedelta(hours=8)
     )
     dog._run_cycle()
     assert db.query(Incident).count() == 0
