@@ -1,0 +1,41 @@
+# Sets up the backend at render.com. See docs/DEPLOY-FREE.md
+services:
+  - type: web
+    name: healstack-backend
+    runtime: python
+    plan: free
+    branch: main
+    buildCommand: pip install -r backend/requirements.txt
+    # One process only. Several would each run the checks.
+    startCommand: python -m uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      - key: MONITOR_THIS_SERVER
+        value: "false"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SIGN_UP_OPEN
+        value: "true"
+      - key: SMTP_HOST
+        value: smtp-relay.brevo.com
+      # Render blocks the usual ports 25, 465 and 587 for free services.
+      - key: SMTP_PORT
+        value: "2525"
+      # Copy this one to Vercel as BACKEND_SECRET.
+      - key: PROXY_SECRET
+        generateValue: true
+      # Render asks for these.
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: ALERT_EMAIL_FROM
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false

@@ -12,7 +12,11 @@ export function Masthead({ user }: { user: User }) {
   const links = [
     { href: "/backends", label: "Backends", active: path.startsWith("/backends") },
     ...(user.is_admin
-      ? [{ href: "/server", label: "This server", active: isServerPage(path) }]
+      ? [
+          user.monitors_server
+            ? { href: "/server", label: "This server", active: isServerPage(path) }
+            : { href: "/settings", label: "Users", active: path === "/settings" },
+        ]
       : []),
     { href: "/account", label: "Account", active: path === "/account" },
   ];

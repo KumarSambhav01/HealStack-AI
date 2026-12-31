@@ -1,6 +1,8 @@
 # Put HealStack on a server
 
-HealStack watches the machine it runs on and restarts that machine's containers. So it needs a whole Linux server, not a website host: Vercel, Netlify and similar services can't run the backend.
+HealStack watches the machine it runs on and restarts that machine's containers. So it needs a whole Linux server.
+
+**Only want to check people's backends?** That works for free and without a domain at Vercel, Render and Supabase. See [DEPLOY-FREE.md](DEPLOY-FREE.md).
 
 You need:
 

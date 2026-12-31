@@ -50,6 +50,8 @@ class SignInRequest(BaseModel):
 class UserResponse(BaseModel):
     username: str
     is_admin: bool
+    # Whether there are pages about the computer HealStack runs on
+    monitors_server: bool
 
 
 def set_session_cookie(response: Response, token: str):
@@ -101,7 +103,11 @@ def logout(
 
 @router.get("/me", response_model=UserResponse)
 def me(user: User = Depends(require_user)):
-    return {"username": user.username, "is_admin": user.is_admin}
+    return {
+        "username": user.username,
+        "is_admin": user.is_admin,
+        "monitors_server": settings.MONITOR_THIS_SERVER
+    }
 
 
 # Signing up and forgotten passwords

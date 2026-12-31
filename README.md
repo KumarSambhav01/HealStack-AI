@@ -189,7 +189,8 @@ Open **Computers**, add one, and follow the steps shown there. The agent, [agent
 
 ## Put it on a server
 
-[docs/DEPLOY.md](docs/DEPLOY.md) explains it step by step for Ubuntu. The files it uses are in `deploy/`.
+- **Free, without a domain:** [docs/DEPLOY-FREE.md](docs/DEPLOY-FREE.md) uses Vercel, Render and Supabase. It checks the backends of users, but heals nothing.
+- **On your own server, with everything:** [docs/DEPLOY.md](docs/DEPLOY.md) explains it step by step for Ubuntu. The files it uses are in `deploy/`.
 
 ## Look after your own containers
 
@@ -217,6 +218,9 @@ All of these are optional and go in `.env`.
 | `KEEP_READINGS_DAYS` | 90 | Delete readings older than this. Incidents are kept |
 | `ALLOWED_ORIGINS` | localhost | Addresses at which you open the website |
 | `COOKIE_SECURE` | false | Set to `true` when the website uses HTTPS |
+| `DATABASE_URL` | | Address of a cloud database, instead of the `POSTGRES_` lines |
+| `MONITOR_THIS_SERVER` | true | Set to `false` at a hosting service |
+| `PROXY_SECRET` | | Needed when the website runs at another service |
 | `SIGN_UP_OPEN` | false | Let other people create accounts |
 | `MAX_BACKENDS_PER_USER` | 5 | Limit for people who signed up |
 | `KEEP_CHECKS_DAYS` | 30 | Delete checks of backends after this time |

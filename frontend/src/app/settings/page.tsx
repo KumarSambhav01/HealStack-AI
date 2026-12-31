@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Offline } from "@/components/Offline";
 import { StatusIcon, type Tone } from "@/components/StatusIcon";
 import { Users } from "@/components/Users";
+import { useUser } from "@/context/SessionContext";
 import { usePolling } from "@/hooks/usePolling";
 import { dateTime, toMs } from "@/lib/format";
 import { getSettings, sendTestAlerts } from "@/services/api";
@@ -23,6 +24,17 @@ const DELIVERY: Record<string, { tone: Tone; label: string }> = {
 const channelName = (key: string) => CHANNELS.find((c) => c.key === key)?.name ?? key;
 
 export default function SettingsPage() {
+  return useUser().monitors_server ? (
+    <ServerSettings />
+  ) : (
+    <main>
+      <div className="hero"><h1>Users</h1></div>
+      <Users />
+    </main>
+  );
+}
+
+function ServerSettings() {
   const { data, error } = usePolling(getSettings, 5_000);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState("");

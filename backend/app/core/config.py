@@ -1,21 +1,34 @@
 from functools import lru_cache
-from typing import List
+import json
+from typing import Annotated, List
 
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    PROJECT_NAME: str
-    PROJECT_VERSION: str
+    PROJECT_NAME: str = "HealStack AI"
+    PROJECT_VERSION: str = "1.0.0"
 
-    POSTGRES_SERVER: str
-    POSTGRES_PORT: int
-    POSTGRES_USER: str
-    POSTGRES_PASSWORD: str
-    POSTGRES_DB: str
+    # The database: either these parts, or the whole address of a database in
+    # the cloud, which wins if both are there.
+    POSTGRES_SERVER: str = ""
+    POSTGRES_PORT: int = 5432
+    POSTGRES_USER: str = ""
+    POSTGRES_PASSWORD: str = ""
+    POSTGRES_DB: str = ""
+    DATABASE_URL: str = ""
 
     # Everything below has a default. Add a line to .env only to change it.
+
+    # Off when HealStack runs at a hosting service. Its machine belongs to
+    # someone else, so there is nothing to watch or heal. Checking the
+    # backends of users works all the same.
+    MONITOR_THIS_SERVER: bool = True
+
+    # When the website runs somewhere else, for example at Vercel, both sides
+    # know this secret. Requests that don't come from the website are refused.
+    PROXY_SECRET: str = ""
 
     # An incident is opened when usage goes ABOVE these percentages.
     CPU_THRESHOLD: float = 80
@@ -53,7 +66,7 @@ class Settings(BaseSettings):
 
     # The addresses HealStack is opened at. The first one is used for links in
     # alerts. Changes from any other website are refused.
-    ALLOWED_ORIGINS: List[str] = Field(
+    ALLOWED_ORIGINS: Annotated[List[str], NoDecode] = Field(
         default=[
             "http://localhost:3000",
             "http://127.0.0.1:3000",
@@ -87,6 +100,27 @@ class Settings(BaseSettings):
     AI_TIMEOUT_SECONDS: int = 120
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @field_validator("ALLOWED_ORIGINS", mode="before")
+    @classmethod
+    def split_origins(cls, value):
+        """Accepts ["https://a", "https://b"] and also https://a, https://b"""
+        if isinstance(value, str):
+            text = value.strip()
+            value = (
+                json.loads(text) if text.startswith("[") else text.split(",")
+            )
+        return [v.strip().rstrip("/") for v in value if v.strip()]
+
+    @model_validator(mode="after")
+    def check_database(self):
+        parts = (self.POSTGRES_SERVER, self.POSTGRES_USER, self.POSTGRES_DB)
+        if not self.DATABASE_URL and not all(parts):
+            raise ValueError(
+                "No database is set. Copy .env.example to .env, or set "
+                "DATABASE_URL."
+            )
+        return self
 
 
 @lru_cache

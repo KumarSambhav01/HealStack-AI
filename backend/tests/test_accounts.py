@@ -72,7 +72,7 @@ def test_sign_up_needs_the_email(anonymous, db, letters):
     }
     assert login(anonymous) == 204
     assert anonymous.get(f"{AUTH}/me").json() == {
-        "username": EMAIL, "is_admin": False
+        "username": EMAIL, "is_admin": False, "monitors_server": True
     }
     # The link works once
     assert anonymous.post(f"{AUTH}/confirm", **confirm).status_code == 410

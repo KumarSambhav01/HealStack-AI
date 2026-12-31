@@ -140,6 +140,8 @@ export const isActive = (incident: Incident) =>
 export interface User {
   username: string;
   is_admin: boolean;
+  /** False when HealStack runs at a hosting service, not on an own server. */
+  monitors_server: boolean;
 }
 
 export interface SiteOptions {
@@ -148,7 +150,9 @@ export interface SiteOptions {
   backends_per_user: number;
 }
 
-export interface Account extends User {
+export interface Account {
+  username: string;
+  is_admin: boolean;
   email_alerts: boolean;
   email_available: boolean;
   telegram_available: boolean;
@@ -156,7 +160,9 @@ export interface Account extends User {
   channels: Partial<Record<string, string>>;
 }
 
-export interface SiteUser extends User {
+export interface SiteUser {
+  username: string;
+  is_admin: boolean;
   id: number;
   is_blocked: boolean;
   created_at: string;

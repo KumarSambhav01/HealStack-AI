@@ -8,6 +8,8 @@ TEST_DB = "healstack_test"
 
 # Must be set before any backend module is imported.
 os.environ["POSTGRES_DB"] = TEST_DB
+# The tests delete their database, so never one in the cloud.
+os.environ["DATABASE_URL"] = ""
 
 import psycopg2
 import pytest
@@ -20,7 +22,7 @@ from backend.app.core.config import Settings, settings
 # So everything except the database connection goes back to its default,
 # before the other modules read it.
 for name, field in Settings.model_fields.items():
-    if not field.is_required():
+    if not name.startswith("POSTGRES_"):
         setattr(settings, name, field.get_default(call_default_factory=True))
 
 from backend.app.core.database import SessionLocal, engine
@@ -36,7 +38,7 @@ from backend.app.services.auth_service import start_session
 
 
 def recreate_test_database():
-    assert settings.POSTGRES_DB == TEST_DB
+    assert settings.POSTGRES_DB == TEST_DB and not settings.DATABASE_URL
 
     engine.dispose()
 

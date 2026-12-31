@@ -1,3 +1,4 @@
+import hmac
 import ipaddress
 import threading
 import time
@@ -13,6 +14,23 @@ from backend.app.models.user import User
 from backend.app.services.auth_service import get_session_user, hash_token
 
 SESSION_COOKIE = "healstack_session"
+
+SECRET_HEADER = "x-healstack-secret"
+VISITOR_HEADER = "x-healstack-visitor"
+
+
+def comes_from_website(request: Request) -> bool:
+    """
+    When the website runs elsewhere, this server is open to the internet.
+    Whoever goes around the website could pretend to have any address.
+    """
+    if not settings.PROXY_SECRET or request.url.path == "/health":
+        return True
+
+    return hmac.compare_digest(
+        request.headers.get(SECRET_HEADER, "").encode(),
+        settings.PROXY_SECRET.encode()
+    )
 
 
 def check_origin(request: Request):
@@ -85,11 +103,15 @@ def client_address(request: Request) -> str:
     Behind a web server, uvicorn takes the address from X-Forwarded-For. One
     IPv6 connection has a whole /64 network of addresses, so it counts as one.
     """
-    address = request.client.host if request.client else "unknown"
+    if settings.PROXY_SECRET:
+        # Set by our website, see frontend/src/proxy.ts
+        address = request.headers.get(VISITOR_HEADER, "unknown")
+    else:
+        address = request.client.host if request.client else "unknown"
     try:
         ip = ipaddress.ip_address(address)
     except ValueError:
-        return address
+        return address[:50]
     if ip.version == 6:
         return str(ipaddress.ip_network((ip, 64), strict=False))
     return address

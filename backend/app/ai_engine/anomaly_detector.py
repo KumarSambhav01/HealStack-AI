@@ -1,10 +1,6 @@
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
-import pandas as pd
-
-from sklearn.ensemble import IsolationForest
-
 METRICS = ["cpu_usage", "memory_usage", "disk_usage"]
 
 # With fewer past readings it is impossible to say what is normal.
@@ -42,6 +38,11 @@ class AnomalyDetector:
         """Returns one entry per new reading: the anomaly, or None."""
         if len(history) < MIN_HISTORY or not new:
             return [None] * len(new)
+
+        # Loaded only when needed: together they take 100 MB of memory, which
+        # a site without its own server to watch can save.
+        import pandas as pd
+        from sklearn.ensemble import IsolationForest
 
         past = pd.DataFrame(history, columns=METRICS)
         current = pd.DataFrame(new, columns=METRICS)

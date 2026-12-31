@@ -1,7 +1,8 @@
 import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from backend.app.api.account import router as account_router
 from backend.app.api.auth import router as auth_router
@@ -19,7 +20,7 @@ from backend.app.api.users import router as user_router
 from backend.app.core.config import settings
 from backend.app.core.database import SessionLocal
 from backend.app.core.init_db import init_db
-from backend.app.core.security import require_admin
+from backend.app.core.security import comes_from_website, require_admin
 
 from backend.app.healing.auto_healer import AutoHealer
 
@@ -32,11 +33,16 @@ from backend.app.monitoring.watchdog import MonitoringWatchdog
 
 from backend.app.services.healing_service import recover_interrupted_actions
 
-BACKGROUND_LOOPS = [
+# About the computer HealStack runs on
+SERVER_LOOPS = [
     MonitoringScheduler,
     MonitoringWatchdog,
     ContainerWatcher,
-    AutoHealer,
+    AutoHealer
+]
+
+BACKGROUND_LOOPS = [
+    *(SERVER_LOOPS if settings.MONITOR_THIS_SERVER else []),
     EndpointChecker,
     AlertSender,
     Cleaner
@@ -71,6 +77,13 @@ app = FastAPI(
 )
 
 
+@app.middleware("http")
+async def only_from_website(request: Request, call_next):
+    if not comes_from_website(request):
+        return JSONResponse({"detail": "Use the website"}, status_code=403)
+    return await call_next(request)
+
+
 # These check the caller themselves
 app.include_router(auth_router)
 app.include_router(agent_router)
@@ -98,6 +111,8 @@ async def root():
     }
 
 
+# Services that watch or wake up a site often ask with HEAD.
+@app.head("/health", include_in_schema=False)
 @app.get("/health")
 async def health_check():
     return {

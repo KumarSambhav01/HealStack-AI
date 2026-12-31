@@ -25,7 +25,10 @@ function SignedIn({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { data: user, error } = usePolling(getUser, 60_000);
   const wantsServer = isServerPage(path);
-  const isRefused = wantsServer && user?.is_admin === false;
+  const isRefused =
+    user != null &&
+    wantsServer &&
+    !(user.is_admin && (user.monitors_server || path === "/settings"));
 
   useEffect(() => {
     if (isRefused) router.replace("/backends");
@@ -39,7 +42,7 @@ function SignedIn({ children }: { children: React.ReactNode }) {
   return (
     <SessionContext value={user}>
       <Masthead user={user} />
-      {wantsServer ? (
+      {wantsServer && user.monitors_server ? (
         <SystemProvider>
           <ServerBar />
           {children}

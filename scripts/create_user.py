@@ -2,6 +2,9 @@
 Creates a HealStack account, or sets a new password for an existing one.
 
 Run it in the project folder:  python scripts/create_user.py
+
+For a site in the cloud:       python scripts/create_user.py --cloud
+This asks for the address of the cloud database, and does not store it.
 """
 import getpass
 import os
@@ -16,6 +19,15 @@ sys.path.insert(0, str(ROOT))
 
 
 def main():
+    from sqlalchemy.exc import OperationalError
+
+    if "--cloud" in sys.argv[1:]:
+        print("The address stays invisible while you paste it.")
+        address = getpass.getpass("Database address (postgresql://...): ")
+        if not address.strip().startswith("postgres"):
+            raise SystemExit("This is not a database address.")
+        os.environ["DATABASE_URL"] = address.strip()
+
     from backend.app.core.database import SessionLocal
     from backend.app.core.init_db import init_db
     from backend.app.services.auth_service import (
@@ -23,7 +35,12 @@ def main():
         save_user
     )
 
-    init_db()
+    try:
+        init_db()
+    except OperationalError as e:
+        # The second line would repeat the whole text of the command.
+        reason = str(e.orig).strip().splitlines()[0]
+        raise SystemExit(f"The database can't be reached: {reason}")
 
     username = input("User name: ")
     print("The password stays invisible while you type.")

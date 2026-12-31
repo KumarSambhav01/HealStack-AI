@@ -102,7 +102,7 @@ At the next start it marks interrupted attempts as failed and opens their incide
 Its restart policy reacts when a container exits. It does not react when a program is still running but fails its health check, and it does not record a cause, check recovery or keep a history.
 
 **How is it tested?**
-With 330 automated tests that run against a real PostgreSQL database. They cover crashes, failed repairs, simultaneous requests and Docker being off.
+With 340 automated tests that run against a real PostgreSQL database. They cover crashes, failed repairs, simultaneous requests and Docker being off.
 
 **What would you improve next?**
 Healing on other computers, with a fixed list of actions in the agent, public status pages, and Kubernetes.

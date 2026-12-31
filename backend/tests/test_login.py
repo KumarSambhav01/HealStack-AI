@@ -37,7 +37,7 @@ def test_sign_in_and_out(anonymous, account):
     assert "HttpOnly" in cookie and "SameSite=lax" in cookie
     assert "Secure" not in cookie
     assert anonymous.get(ME).json() == {
-        "username": "kumar", "is_admin": True
+        "username": "kumar", "is_admin": True, "monitors_server": True
     }
 
     token = anonymous.cookies["healstack_session"]
