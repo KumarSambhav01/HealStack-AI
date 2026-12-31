@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from backend.app.monitoring.metrics_collector import MetricsCollector
 from backend.app.monitoring.health_checker import HealthChecker
 from backend.app.monitoring.incident_generator import IncidentGenerator
+from backend.app.monitoring.temp_folder_check import check_temp_folder
 
 from backend.app.services.incident_service import (
     report_incident,
@@ -50,11 +51,14 @@ class MonitoringService:
         # Step 6: Resolve incidents whose metric is back to normal
         resolved = resolve_recovered_incidents(db)
 
+        # Step 7: Check HealStack's own temporary folder
+        temp_created, temp_resolved = check_temp_folder(db)
+
         return {
             "metrics": metrics,
             "issues": issues,
             "metrics_saved": True,
-            "incidents_created": created,
+            "incidents_created": created + temp_created,
             "incidents_updated": len(incidents) - created,
-            "incidents_resolved": resolved
+            "incidents_resolved": resolved + temp_resolved
         }

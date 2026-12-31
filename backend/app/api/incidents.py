@@ -10,6 +10,7 @@ from backend.app.schemas.incident import (
     IncidentResponse
 )
 from backend.app.services.incident_service import (
+    IncidentConflict,
     create_incident,
     get_incidents,
     get_incident_by_id,
@@ -75,11 +76,14 @@ def update_incident_endpoint(
     incident_data: IncidentUpdate,
     db: Session = Depends(get_db)
 ):
-    incident = update_incident(
-        db,
-        incident_id,
-        incident_data
-    )
+    try:
+        incident = update_incident(
+            db,
+            incident_id,
+            incident_data
+        )
+    except IncidentConflict as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
     if not incident:
         raise HTTPException(
@@ -97,10 +101,13 @@ def delete_incident_endpoint(
     incident_id: int,
     db: Session = Depends(get_db)
 ):
-    success = delete_incident(
-        db,
-        incident_id
-    )
+    try:
+        success = delete_incident(
+            db,
+            incident_id
+        )
+    except IncidentConflict as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
     if not success:
         raise HTTPException(
@@ -110,4 +117,4 @@ def delete_incident_endpoint(
 
     return {
         "message": "Incident deleted successfully"
-    }   
+    }   

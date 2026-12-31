@@ -8,6 +8,7 @@ TEST_DB = "healstack_test"
 
 # Must be set before any backend module is imported.
 os.environ["POSTGRES_DB"] = TEST_DB
+os.environ["HEALING_API_KEY"] = "test-key"
 
 import psycopg2
 import pytest
@@ -17,6 +18,7 @@ from sqlalchemy import text
 from backend.app.core.config import settings
 from backend.app.core.database import SessionLocal, engine
 from backend.app.core.init_db import init_db
+from backend.app.healing import temp_files
 from backend.app.main import app
 from backend.app.monitoring.metrics_collector import MetricsCollector
 
@@ -40,6 +42,14 @@ def recreate_test_database():
         cursor.execute(f"CREATE DATABASE {TEST_DB}")
 
     connection.close()
+
+
+@pytest.fixture(autouse=True)
+def temp_dir(tmp_path, monkeypatch):
+    """Tests never touch the real temporary folder."""
+    folder = tmp_path / "temp"
+    monkeypatch.setattr(temp_files, "TEMP_DIR", folder)
+    return folder
 
 
 @pytest.fixture

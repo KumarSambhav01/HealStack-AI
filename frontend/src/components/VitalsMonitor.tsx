@@ -105,7 +105,7 @@ export function VitalsMonitor({ overview, live, minutes }: Props) {
             ).join(", ")}`
           : readings.length === 0
             ? "No readings in this period yet. A new one is saved every minute."
-            : "Large numbers are live. Dashed lines are the limits, shaded areas are incidents, and gaps mean the backend was off. Point at a chart to read past values."}
+            : "Large numbers are live. Dashed lines are the limits, shaded areas are incidents, and gaps mean no readings were saved. Point at a chart to read past values."}
       </p>
     </div>
   );

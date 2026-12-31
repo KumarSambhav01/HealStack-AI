@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 /**
  * Calls `load` now and again `intervalMs` after each answer.
  * `load` must be stable (wrap it in useCallback); a new one restarts polling.
- * The last good data is kept when a later request fails.
+ * `refresh` loads again right away. The last good data is kept when a later request fails.
  */
 export function usePolling<T>(
   load: (signal: AbortSignal) => Promise<T>,
@@ -11,6 +11,9 @@ export function usePolling<T>(
 ) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<Error | null>(null);
+
+  const [round, setRound] = useState(0);
+  const refresh = useCallback(() => setRound((n) => n + 1), []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -35,7 +38,7 @@ export function usePolling<T>(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [load, intervalMs]);
+  }, [load, intervalMs, round]);
 
-  return { data, error };
+  return { data, error, refresh };
 }

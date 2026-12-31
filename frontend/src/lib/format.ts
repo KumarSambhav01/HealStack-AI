@@ -22,7 +22,7 @@ export const dateTime = (ms: number) =>
 
 export function duration(ms: number): string {
   const minutes = Math.round(ms / 60_000);
-  if (minutes < 1) return "less than a minute";
+  if (minutes < 1) return "under 1 min";
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;

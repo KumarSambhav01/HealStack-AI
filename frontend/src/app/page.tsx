@@ -24,52 +24,47 @@ export default function DashboardPage() {
   const live = usePolling(getLiveUsage, 4_000);
 
   return (
-    <div className="page">
-      <header className="masthead">
-        <span className="wordmark">HealStack AI</span>
-      </header>
+    <main>
+      <StatusBanner overview={overview.data} failed={overview.error !== null} />
 
-      <main>
-        <StatusBanner overview={overview.data} failed={overview.error !== null} />
-
-        {overview.data && (
-          <>
-            <section aria-labelledby="usage-heading">
-              <div className="section-head">
-                <h2 id="usage-heading">Usage</h2>
-                <div className="ranges" role="group" aria-label="Time range">
-                  {RANGES.map((range) => (
-                    <button
-                      key={range.minutes}
-                      type="button"
-                      aria-pressed={range.minutes === minutes}
-                      onClick={() => setMinutes(range.minutes)}
-                    >
-                      {range.label}
-                    </button>
-                  ))}
-                </div>
+      {overview.data && (
+        <>
+          <section aria-labelledby="usage-heading">
+            <div className="section-head">
+              <h2 id="usage-heading">Usage</h2>
+              <div className="ranges" role="group" aria-label="Time range">
+                {RANGES.map((range) => (
+                  <button
+                    key={range.minutes}
+                    type="button"
+                    aria-pressed={range.minutes === minutes}
+                    onClick={() => setMinutes(range.minutes)}
+                  >
+                    {range.label}
+                  </button>
+                ))}
               </div>
-              <VitalsMonitor
-                overview={overview.data}
-                live={live.error ? null : live.data}
-                minutes={minutes}
-              />
-              <ReadingsTable readings={overview.data.readings} />
-            </section>
+            </div>
+            <VitalsMonitor
+              overview={overview.data}
+              live={live.error ? null : live.data}
+              minutes={minutes}
+            />
+            <ReadingsTable readings={overview.data.readings} />
+          </section>
 
-            <section aria-labelledby="incidents-heading">
-              <div className="section-head">
-                <h2 id="incidents-heading">Incidents</h2>
-              </div>
-              <IncidentTable
-                incidents={overview.data.incidents}
-                now={overview.data.fetchedAt}
-              />
-            </section>
-          </>
-        )}
-      </main>
-    </div>
+          <section aria-labelledby="incidents-heading">
+            <div className="section-head">
+              <h2 id="incidents-heading">Incidents</h2>
+            </div>
+            <IncidentTable
+              incidents={overview.data.incidents}
+              now={overview.data.fetchedAt}
+              onChanged={overview.refresh}
+            />
+          </section>
+        </>
+      )}
+    </main>
   );
 }

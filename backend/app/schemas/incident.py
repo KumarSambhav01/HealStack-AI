@@ -1,9 +1,12 @@
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, computed_field, field_validator
 
-IncidentStatus = Literal["OPEN", "HEALING", "RESOLVED", "CLOSED"]
+from backend.app.healing.policy import recommend_action
+
+# HEALING is missing on purpose: only the healing engine sets it.
+IncidentStatus = Literal["OPEN", "RESOLVED", "CLOSED"]
 
 
 class IncidentBase(BaseModel):
@@ -39,6 +42,16 @@ class IncidentResponse(IncidentBase):
     created_at: datetime
     updated_at: datetime
     resolved_at: Optional[datetime] = None
+
+    # True when HealStack was off for part of the time, so the real duration
+    # is unknown. Only filled in by the incident list.
+    includes_downtime: bool = False
+
+    @computed_field
+    @property
+    def healing_action(self) -> Optional[str]:
+        """The action that may heal this incident, if there is one."""
+        return recommend_action(self.incident_type)
 
     class Config:
         from_attributes = True

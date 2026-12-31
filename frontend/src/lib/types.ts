@@ -17,6 +17,25 @@ export interface Incident {
   created_at: string;
   updated_at: string;
   resolved_at: string | null;
+  /** The action that may heal this incident, if there is one. */
+  healing_action: string | null;
+  /** HealStack was off for part of the time, so the duration is uncertain. */
+  includes_downtime: boolean;
+}
+
+export interface HealingAction {
+  id: number;
+  incident_id: number;
+  incident_title: string;
+  action_type: string;
+  status: "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED";
+  verification_status: "PENDING" | "RECOVERED" | "NOT_RECOVERED" | "SKIPPED";
+  is_simulated: boolean;
+  logs: string;
+  error_message: string | null;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
 }
 
 export interface Dashboard {

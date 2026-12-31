@@ -35,11 +35,15 @@ function describe(overview: Overview | null, failed: boolean): Status {
   const { latest, fetchedAt } = overview;
   const age = latest ? fetchedAt - toMs(latest.created_at) : Infinity;
 
+  const stalled = active.some((i) => i.incident_type === "MONITOR_STALLED");
+
   if (age > STALE_AFTER_MS) {
     return {
       tone: "critical",
       title: "Monitoring has stopped",
-      detail: latest
+      detail: stalled
+        ? "No new readings are being saved. Press Heal on the incident below to restart it."
+        : latest
         ? `The last reading was saved ${duration(age)} ago. Look for errors in the backend terminal.`
         : "No readings have been saved yet. The first one should appear within a minute of starting the backend.",
     };

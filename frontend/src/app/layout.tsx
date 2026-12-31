@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Masthead } from "@/components/Masthead";
 import "@fontsource/barlow/400.css";
 import "@fontsource/barlow/500.css";
 import "@fontsource/barlow/600.css";
@@ -12,7 +13,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <div className="page">
+          <Masthead />
+          {children}
+        </div>
+      </body>
     </html>
   );
 }

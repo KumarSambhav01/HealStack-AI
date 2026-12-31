@@ -7,21 +7,35 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.app.api.incidents import router as incident_router
 from backend.app.api.monitoring import router as monitoring_router
 from backend.app.api.anomalies import router as anomaly_router
+from backend.app.api.healing import router as healing_router
 
 from backend.app.core.config import settings
+from backend.app.core.database import SessionLocal
 from backend.app.core.init_db import init_db
 
 from backend.app.monitoring.scheduler import MonitoringScheduler
+from backend.app.monitoring.watchdog import MonitoringWatchdog
+
+from backend.app.services.healing_service import recover_interrupted_actions
+
+
+def prepare():
+    init_db()
+
+    with SessionLocal() as db:
+        recover_interrupted_actions(db)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await asyncio.to_thread(init_db)
+    await asyncio.to_thread(prepare)
 
     MonitoringScheduler.start()
+    MonitoringWatchdog.start()
 
     yield
 
+    await MonitoringWatchdog.stop()
     await MonitoringScheduler.stop()
 
 
@@ -37,6 +51,7 @@ app = FastAPI(
 app.include_router(incident_router)
 app.include_router(monitoring_router)
 app.include_router(anomaly_router)
+app.include_router(healing_router)
 
 
 # CORS Configuration: only the frontend may call the API from a browser

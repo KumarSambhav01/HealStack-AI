@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Integer, String, DateTime, Text
+from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from backend.app.core.database import Base
@@ -9,7 +10,8 @@ class Incident(Base):
 
     id = Column(Integer, primary_key=True, index=True)
 
-    # CPU, MEMORY, DISK, or MANUAL for incidents created through the API
+    # CPU, MEMORY, DISK, TEMP_FILES, MONITOR_STALLED, SERVICE_DOWN, or
+    # MANUAL for incidents created through the API
     incident_type = Column(
         String(50),
         nullable=False,
@@ -41,4 +43,12 @@ class Incident(Base):
         onupdate=func.now()
     )
 
-    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+
+    # "all" leaves the history to the database, which refuses to delete an
+    # incident that has any.
+    healing_actions = relationship(
+        "HealingAction",
+        back_populates="incident",
+        passive_deletes="all"
+    )

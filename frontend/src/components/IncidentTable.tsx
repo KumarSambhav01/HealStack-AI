@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { dateTime, duration, toMs } from "@/lib/format";
 import { isActive, type Incident } from "@/lib/types";
+import { HealControls } from "./HealControls";
 import { StatusIcon } from "./StatusIcon";
 
 const FIRST_ROWS = 8;
@@ -14,7 +15,14 @@ const STATUS_NAMES: Record<string, string> = {
   CLOSED: "Closed",
 };
 
-export function IncidentTable({ incidents, now }: { incidents: Incident[]; now: number }) {
+interface Props {
+  incidents: Incident[];
+  now: number;
+  onChanged: () => void;
+}
+
+export function IncidentTable({ incidents, now, onChanged }: Props) {
+  const [message, setMessage] = useState("");
   const [showAll, setShowAll] = useState(false);
 
   if (incidents.length === 0) {
@@ -31,8 +39,9 @@ export function IncidentTable({ incidents, now }: { incidents: Incident[]; now: 
 
   return (
     <>
+      <p className="result-message" role="status">{message}</p>
       <div className="table-scroll">
-        <table className="incidents">
+        <table className="stacking">
           <thead>
             <tr>
               <th scope="col">Status</th>
@@ -57,12 +66,20 @@ export function IncidentTable({ incidents, now }: { incidents: Incident[]; now: 
                   <td>
                     <strong>{incident.title}</strong>
                     {incident.description && <p>{incident.description}</p>}
+                    {active && (
+                      <HealControls
+                        incident={incident}
+                        onChanged={onChanged}
+                        onMessage={setMessage}
+                      />
+                    )}
                   </td>
                   <td className="nowrap">{dateTime(opened)}</td>
-                  <td className="nowrap">
+                  <td>
                     {ended === null
                       ? "Not recorded"
                       : `${duration(ended - opened)}${active ? " so far" : ""}`}
+                    {incident.includes_downtime && <p>Includes time HealStack was off</p>}
                   </td>
                 </tr>
               );

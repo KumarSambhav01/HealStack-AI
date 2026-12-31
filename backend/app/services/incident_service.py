@@ -1,8 +1,11 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from backend.app.models.healing_action import HealingAction
 from backend.app.models.incident import Incident
+from backend.app.models.monitoring_metric import MonitoringMetric
 from backend.app.core.config import settings
 from backend.app.monitoring.health_checker import HealthChecker
 from backend.app.schemas.incident import (
@@ -19,6 +22,10 @@ METRIC_BY_TYPE = {
     "MEMORY": "memory_usage",
     "DISK": "disk_usage"
 }
+
+
+class IncidentConflict(Exception):
+    """The incident is in a state that does not allow this change."""
 
 
 def create_incident(
@@ -97,10 +104,21 @@ def resolve_recovered_incidents(
         )
     ]
 
+    return resolve_open_incidents(db, recovered_types)
+
+
+def resolve_open_incidents(
+    db: Session,
+    incident_types: list
+):
+    """
+    Resolve the open incidents of these types. One that is being healed is
+    left alone: the healing engine decides about it.
+    """
     resolved = (
         db.query(Incident)
         .filter(
-            Incident.incident_type.in_(recovered_types),
+            Incident.incident_type.in_(incident_types),
             Incident.status == "OPEN"
         )
         .update(
@@ -120,11 +138,54 @@ def resolve_recovered_incidents(
 def get_incidents(
     db: Session
 ):
-    return (
+    incidents = (
         db.query(Incident)
         .order_by(Incident.id.desc())
         .all()
     )
+
+    gaps = monitoring_gaps(db)
+
+    for incident in incidents:
+        incident.includes_downtime = (
+            incident.incident_type in METRIC_BY_TYPE
+            and incident.resolved_at is not None
+            and any(
+                start < incident.resolved_at and end > incident.created_at
+                for start, end in gaps
+            )
+        )
+
+    return incidents
+
+
+def monitoring_gaps(
+    db: Session
+):
+    """
+    Periods without readings, when HealStack was not running. An incident
+    can't be resolved during one, so it may look longer than it really was.
+    """
+    previous = func.lag(MonitoringMetric.created_at).over(
+        order_by=MonitoringMetric.created_at
+    )
+    readings = select(
+        previous.label("start"),
+        MonitoringMetric.created_at.label("end")
+    ).subquery()
+
+    rows = db.execute(
+        select(readings.c.start, readings.c.end)
+        .where(readings.c.end - readings.c.start > timedelta(
+            seconds=max(180, 3 * settings.MONITORING_INTERVAL_SECONDS)
+        ))
+    )
+
+    # Metric times are stored in UTC without a time zone.
+    return [
+        (start.replace(tzinfo=timezone.utc), end.replace(tzinfo=timezone.utc))
+        for start, end in rows
+    ]
 
 
 def get_incident_by_id(
@@ -146,11 +207,15 @@ def update_incident(
     incident = (
         db.query(Incident)
         .filter(Incident.id == incident_id)
+        .with_for_update()
         .first()
     )
 
     if not incident:
         return None
+
+    if incident.status == "HEALING":
+        raise IncidentConflict("This incident is being healed right now")
 
     update_data = incident_data.model_dump(
         exclude_unset=True
@@ -183,6 +248,12 @@ def delete_incident(
 
     if not incident:
         return False
+
+    if db.query(HealingAction).filter_by(incident_id=incident_id).first():
+        raise IncidentConflict(
+            "This incident has a healing history, so it can't be deleted. "
+            "Close it instead."
+        )
 
     db.delete(incident)
     db.commit()

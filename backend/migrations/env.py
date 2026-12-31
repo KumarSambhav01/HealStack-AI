@@ -4,6 +4,7 @@ from backend.app.core.database import Base, engine
 
 # Import every model so Alembic can compare them with the database.
 from backend.app.models.anomaly import Anomaly  # noqa: F401
+from backend.app.models.healing_action import HealingAction  # noqa: F401
 from backend.app.models.incident import Incident  # noqa: F401
 from backend.app.models.monitoring_metric import MonitoringMetric  # noqa: F401
 

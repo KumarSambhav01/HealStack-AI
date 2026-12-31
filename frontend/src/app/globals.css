@@ -7,6 +7,7 @@
   --rule: #dbe4e8;
   --axis: #a9b9c1;
   --trace: #257de0;
+  --trace-strong: #1b64be;
   --critical: #cf2f33;
   --good: #0a7d1c;
   --on-status: #ffffff;
@@ -21,6 +22,7 @@
     --rule: #263a44;
     --axis: #4a626d;
     --trace: #338ced;
+  --trace-strong: #2370cd;
     --critical: #f0696b;
     --good: #46c35a;
     --on-status: #0d1a20;
@@ -42,6 +44,39 @@ body {
   max-width: 1120px;
   margin: 0 auto;
   padding: 20px 24px 64px;
+}
+
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  align-items: baseline;
+}
+
+nav {
+  display: flex;
+  gap: 20px;
+}
+
+nav a {
+  color: var(--ink-soft);
+  font-weight: 500;
+  text-decoration: none;
+  padding: 4px 0;
+  border-bottom: 2px solid transparent;
+}
+
+nav a:hover {
+  color: var(--ink);
+}
+
+nav a[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.page-title {
+  padding: 44px 0 32px;
 }
 
 .wordmark {
@@ -153,6 +188,84 @@ button:hover {
 button[aria-pressed="true"] {
   background: var(--ink);
   color: var(--page);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.primary {
+  background: var(--trace-strong);
+  color: #ffffff;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--trace-strong);
+  color: #ffffff;
+  filter: brightness(1.12);
+}
+
+.secondary {
+  box-shadow: inset 0 0 0 1px var(--axis);
+  color: var(--ink);
+}
+
+.secondary:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--ink-soft);
+}
+
+/* Healing */
+
+.controls {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+td .healing-now {
+  margin-top: 10px;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.result-message:not(:empty),
+.scenario-message:not(:empty) {
+  max-width: 75ch;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.result-message:not(:empty) {
+  margin-bottom: 12px;
+}
+
+.scenarios {
+  list-style: none;
+  margin-top: 8px;
+  padding: 0;
+}
+
+.scenarios li {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--axis);
+}
+
+.scenarios h3 {
+  font-weight: 600;
+}
+
+.scenarios p {
+  max-width: 65ch;
+  color: var(--ink-soft);
+}
+
+.scenarios button {
+  flex: none;
 }
 
 /* Monitor */
@@ -368,19 +481,24 @@ td p,
   }
 
   /* One incident per block instead of four narrow columns */
-  .incidents thead {
+  .stacking thead {
     display: none;
   }
 
-  .incidents tr {
+  .stacking tr {
     display: block;
     padding: 12px 0;
     border-bottom: 1px solid var(--axis);
   }
 
-  .incidents td {
+  .stacking td {
     display: block;
     padding: 2px 0;
     border: 0;
+  }
+
+  .scenarios li {
+    flex-direction: column;
+    gap: 12px;
   }
 }

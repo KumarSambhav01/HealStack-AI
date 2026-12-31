@@ -13,3 +13,6 @@ next-env.d.ts
 
 # Tests
 .pytest_cache/
+
+# HealStack's own temporary folder
+runtime/

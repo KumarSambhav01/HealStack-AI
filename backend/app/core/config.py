@@ -36,6 +36,17 @@ class Settings(BaseSettings):
     # An incident is resolved after this many normal readings in a row.
     RECOVERY_READINGS: int = 3
 
+    # HealStack's own temporary folder (runtime/temp). An incident opens above
+    # this size, and healing deletes only files older than the minimum age.
+    TEMP_FOLDER_LIMIT_MB: int = 50
+    TEMP_FILE_MIN_AGE_SECONDS: int = 3600
+
+    # A healing action is stopped after this many seconds.
+    HEALING_TIMEOUT_SECONDS: int = 30
+
+    # Protects healing. Created by scripts/create_healing_key.py.
+    HEALING_API_KEY: str = ""
+
     # Websites allowed to call this API from a browser.
     CORS_ORIGINS: List[str] = [
         "http://localhost:3000",
