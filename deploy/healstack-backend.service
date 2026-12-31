@@ -1,0 +1,21 @@
+[Unit]
+Description=HealStack AI backend
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+User=healstack
+WorkingDirectory=/opt/healstack
+# One process only. Several would each run the monitoring and healing loops.
+ExecStart=/opt/healstack/backend/venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+# The database may still be starting after a reboot.
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

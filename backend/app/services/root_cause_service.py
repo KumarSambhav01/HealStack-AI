@@ -1,3 +1,5 @@
+from typing import Optional
+
 from sqlalchemy.orm import Session
 
 from backend.app.ai_engine import root_cause
@@ -5,7 +7,11 @@ from backend.app.models.incident import Incident
 from backend.app.models.root_cause import RootCause
 
 
-def save_root_cause(db: Session, incident: Incident):
+def save_root_cause(
+    db: Session,
+    incident: Incident,
+    programs: Optional[dict] = None
+):
     """
     Look for the cause right after an incident opens, while the traces are
     fresh. A problem in here must never stop the incident itself.
@@ -14,7 +20,7 @@ def save_root_cause(db: Session, incident: Incident):
         return
 
     try:
-        finding = root_cause.analyze(db, incident)
+        finding = root_cause.analyze(db, incident, programs)
 
         db.merge(RootCause(
             incident_id=incident.id,

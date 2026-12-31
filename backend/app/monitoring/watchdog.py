@@ -1,10 +1,12 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
 from backend.app.core.database import SessionLocal
+from backend.app.core.clock import utc_now
 from backend.app.monitoring.background_loop import BackgroundLoop
+from backend.app.services.computer_service import check_computers
 from backend.app.services.incident_service import (
     report_incident,
     resolve_open_incidents
@@ -23,7 +25,7 @@ def check_monitoring(db: Session, watching_since: datetime):
     """
     latest = get_latest_metric(db)
     limit = timedelta(seconds=stall_limit_seconds())
-    now = datetime.utcnow()
+    now = utc_now()
 
     if latest and now - latest.created_at <= limit:
         resolve_open_incidents(db, ["MONITOR_STALLED"])
@@ -55,7 +57,7 @@ class MonitoringWatchdog(BackgroundLoop):
 
     @classmethod
     def start(cls):
-        cls._watching_since = datetime.utcnow()
+        cls._watching_since = utc_now()
         cls._last_cycle = None
         super().start()
 
@@ -65,7 +67,7 @@ class MonitoringWatchdog(BackgroundLoop):
 
     @staticmethod
     def _run_cycle():
-        now = datetime.utcnow()
+        now = utc_now()
         last = MonitoringWatchdog._last_cycle
         MonitoringWatchdog._last_cycle = now
 
@@ -75,4 +77,6 @@ class MonitoringWatchdog(BackgroundLoop):
             MonitoringWatchdog._watching_since = now
 
         with SessionLocal() as db:
-            check_monitoring(db, MonitoringWatchdog._watching_since)
+            since = MonitoringWatchdog._watching_since
+            check_monitoring(db, since)
+            check_computers(db, since.replace(tzinfo=timezone.utc))

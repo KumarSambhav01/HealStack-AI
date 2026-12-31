@@ -10,6 +10,7 @@ from backend.app.healing.policy import (
     MAX_FAILED_ATTEMPTS,
     RESTART_CONTAINER
 )
+from backend.app.models.computer import LOCAL_COMPUTER_ID
 from backend.app.models.healing_action import HealingAction
 from backend.app.models.incident import Incident
 from backend.app.monitoring.background_loop import BackgroundLoop
@@ -58,6 +59,7 @@ def heal_open_incidents(db: Session) -> int:
         db.query(Incident.id, Incident.incident_type)
         .filter(
             Incident.status == "OPEN",
+            Incident.computer_id == LOCAL_COMPUTER_ID,
             Incident.incident_type.in_(AUTOMATIC_TYPES)
         )
         .order_by(Incident.id)

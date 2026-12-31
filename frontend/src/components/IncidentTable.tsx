@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useSystem } from "@/context/SystemContext";
-import { dateTime, duration, toMs } from "@/lib/format";
+import { dateTime, duration, toMs, onComputer } from "@/lib/format";
 import { isActive, STATUS_NAMES, type Incident } from "@/lib/types";
 import { HealControls } from "./HealControls";
 import { StatusIcon } from "./StatusIcon";
@@ -16,7 +16,9 @@ interface Props {
 }
 
 export function IncidentTable({ incidents, now }: Props) {
-  const { refresh } = useSystem();
+  const { state, refresh } = useSystem();
+  // With one computer its name would only be noise.
+  const showComputer = (state?.computers.length ?? 1) > 1;
   const [message, setMessage] = useState("");
   const [showAll, setShowAll] = useState(false);
 
@@ -62,6 +64,7 @@ export function IncidentTable({ incidents, now }: Props) {
                     <Link href={`/incidents/${incident.id}`} className="incident-link">
                       {incident.title}
                     </Link>
+                    {showComputer && <p>{onComputer(incident)}</p>}
                     {incident.description && <p>{incident.description}</p>}
                     {incident.root_cause && (
                       <p>Likely cause: {incident.root_cause.cause}.</p>

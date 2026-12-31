@@ -3,11 +3,13 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from backend.app.ai_engine import summary_writer
 from backend.app.core.database import get_db
 from backend.app.schemas.incident import (
     IncidentCreate,
     IncidentUpdate,
     IncidentResponse,
+    SummaryResponse,
     TimelineEvent
 )
 from backend.app.services.incident_service import (
@@ -18,6 +20,7 @@ from backend.app.services.incident_service import (
     update_incident,
     delete_incident
 )
+from backend.app.services.summary_service import create_summary
 from backend.app.services.timeline_service import get_timeline
 
 router = APIRouter(
@@ -88,6 +91,34 @@ def get_incident_timeline(
     return get_timeline(db, incident)
 
 
+@router.post(
+    "/{incident_id}/summary",
+    response_model=SummaryResponse
+)
+def write_incident_summary(
+    incident_id: int,
+    db: Session = Depends(get_db)
+):
+    incident = get_incident_by_id(db, incident_id)
+
+    if not incident:
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found"
+        )
+
+    if not summary_writer.is_configured():
+        raise HTTPException(
+            status_code=409,
+            detail="No AI model is set up in .env yet"
+        )
+
+    try:
+        return create_summary(db, incident)
+    except summary_writer.SummaryError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
 @router.put(
     "/{incident_id}",
     response_model=IncidentResponse
@@ -138,4 +169,4 @@ def delete_incident_endpoint(
 
     return {
         "message": "Incident deleted successfully"
-    }   
+    }   

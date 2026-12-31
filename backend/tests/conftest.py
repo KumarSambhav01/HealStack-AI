@@ -8,19 +8,31 @@ TEST_DB = "healstack_test"
 
 # Must be set before any backend module is imported.
 os.environ["POSTGRES_DB"] = TEST_DB
-os.environ["HEALING_API_KEY"] = "test-key"
 
 import psycopg2
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from backend.app.core.config import settings
+from backend.app.core.config import Settings, settings
+
+# Personal settings in .env must not change the tests, or send real messages.
+# So everything except the database connection goes back to its default,
+# before the other modules read it.
+for name, field in Settings.model_fields.items():
+    if not field.is_required():
+        setattr(settings, name, field.get_default(call_default_factory=True))
+
 from backend.app.core.database import SessionLocal, engine
 from backend.app.core.init_db import init_db
+from backend.app.core.security import LIMITERS, SESSION_COOKIE
 from backend.app.healing import containers, temp_files
 from backend.app.main import app
+from backend.app.models.user import User
+from backend.app.monitoring import http_probe
 from backend.app.monitoring.metrics_collector import MetricsCollector
+from backend.app.services import alert_service, telegram_service
+from backend.app.services.auth_service import start_session
 
 
 def recreate_test_database():
@@ -76,10 +88,54 @@ def db(empty_database):
     session.close()
 
 
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """A test that forgets to replace a service fails instead of using it."""
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("A test tried to use the network")
+
+    monkeypatch.setattr(alert_service.requests, "post", refuse)
+    monkeypatch.setattr(telegram_service, "_bot_name", None)
+    monkeypatch.setattr(telegram_service, "_next_message", 0)
+    monkeypatch.setattr(http_probe, "resolve", refuse)
+    monkeypatch.setattr(http_probe, "internet_works", lambda: True)
+    monkeypatch.setattr(alert_service.smtplib, "SMTP", refuse)
+    monkeypatch.setattr(alert_service.smtplib, "SMTP_SSL", refuse)
+    for limiter in LIMITERS:
+        limiter.clear()
+
+
+def sign_in_client(client, db, username="tester", is_admin=True):
+    # The password itself is tested in test_login.py. It is slow on purpose.
+    user = db.query(User).filter_by(username=username).first()
+    if user is None:
+        user = User(
+            username=username, password_hash="unused", is_admin=is_admin
+        )
+        db.add(user)
+        db.commit()
+    client.cookies.set(SESSION_COOKIE, start_session(db, user))
+    return client
+
+
+@pytest.fixture
+def anonymous(db):
+    return TestClient(app)
+
+
 @pytest.fixture
 def client(db):
     # Not used as a context manager, so the scheduler does not start.
-    return TestClient(app)
+    return sign_in_client(TestClient(app), db)
+
+
+@pytest.fixture
+def visitor(db):
+    """Someone who signed up, not the owner."""
+    return sign_in_client(
+        TestClient(app), db, "ann@example.com", is_admin=False
+    )
 
 
 @pytest.fixture

@@ -40,3 +40,7 @@ export function duration(ms: number): string {
   const days = Math.floor(hours / 24);
   return days === 1 ? "1 day" : `${days} days`;
 }
+
+/** Where an incident happened, as a line of its own. */
+export const onComputer = (incident: { computer_id: number; computer_name: string }) =>
+  incident.computer_id === 1 ? "On this computer" : `On ${incident.computer_name}`;

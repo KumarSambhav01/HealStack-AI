@@ -7,6 +7,25 @@ export interface Reading extends Usage {
   created_at: string;
 }
 
+export interface Computer {
+  id: number;
+  name: string;
+  is_local: boolean;
+  is_online: boolean;
+  last_seen_at: string | null;
+  latest_metric: Reading | null;
+}
+
+export interface AlertInfo {
+  id: number;
+  incident_id: number;
+  channel: string;
+  subject: string;
+  status: "PENDING" | "SENT" | "FAILED";
+  error: string | null;
+  created_at: string;
+}
+
 export type Confidence = "HIGH" | "MEDIUM" | "LOW";
 
 export const STATUS_NAMES: Record<string, string> = {
@@ -40,6 +59,8 @@ export interface Anomaly {
 
 export interface Incident {
   id: number;
+  computer_id: number;
+  computer_name: string;
   incident_type: string;
   /** The container name, for container incidents. */
   target: string | null;
@@ -52,6 +73,7 @@ export interface Incident {
   resolved_at: string | null;
   /** Empty for incidents created by hand or before this existed. */
   root_cause: { cause: string; confidence: Confidence; evidence: string[] } | null;
+  summary: { text: string; model: string; created_at: string } | null;
   /** The action that may heal this incident, if there is one. */
   healing_action: string | null;
   /** HealStack was off for part of the time, so the duration is uncertain. */
@@ -112,3 +134,75 @@ export const METRICS: { key: MetricKey; type: string; name: string }[] = [
 
 export const isActive = (incident: Incident) =>
   incident.status === "OPEN" || incident.status === "HEALING";
+
+// People and the backends they have checked
+
+export interface User {
+  username: string;
+  is_admin: boolean;
+}
+
+export interface SiteOptions {
+  sign_up_open: boolean;
+  contact_email: string;
+  backends_per_user: number;
+}
+
+export interface Account extends User {
+  email_alerts: boolean;
+  email_available: boolean;
+  telegram_available: boolean;
+  /** Where alerts go right now: EMAIL, TELEGRAM */
+  channels: Partial<Record<string, string>>;
+}
+
+export interface SiteUser extends User {
+  id: number;
+  is_blocked: boolean;
+  created_at: string;
+  backends: number;
+}
+
+export interface Outage {
+  id: number;
+  started_at: string;
+  ended_at: string | null;
+  cause: string;
+  advice: string;
+  evidence: string | null;
+}
+
+interface Uptime {
+  percent: number;
+  response_ms: number | null;
+}
+
+export interface Backend {
+  id: number;
+  name: string;
+  url: string;
+  is_paused: boolean;
+  state: "WAITING" | "UP" | "DOWN";
+  created_at: string;
+  last_check: {
+    checked_at: string;
+    status_code: number | null;
+    response_ms: number | null;
+    cause: string | null;
+  } | null;
+  outage: Outage | null;
+  day: Uptime | null;
+}
+
+export interface ResponsePoint {
+  time: string;
+  response_ms: number | null;
+  failures: number;
+}
+
+export interface BackendDetails extends Backend {
+  week: Uptime | null;
+  month: Uptime | null;
+  history: ResponsePoint[];
+  outages: Outage[];
+}

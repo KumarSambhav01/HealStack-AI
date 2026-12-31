@@ -1,0 +1,19 @@
+[Unit]
+Description=HealStack AI website
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=healstack
+WorkingDirectory=/opt/healstack/frontend
+ExecStart=/usr/bin/npm run start
+Environment=NODE_ENV=production
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -112,7 +112,7 @@ export function VitalsMonitor({ usage, incidents, live, minutes }: Props) {
             ).join(", ")}${unusual ? `. Unusual: ${percent(unusual.typical_value)} is typical` : ""}`
           : readings.length === 0
             ? "No readings in this period yet. A new one is saved every minute."
-            : "Large numbers are live. Dashed lines are the limits, shaded areas are incidents, diamonds are unusual readings, and gaps mean no readings were saved. Point at a chart to read past values."}
+            : "Large numbers are the newest readings. Dashed lines are the limits, shaded areas are incidents, diamonds are unusual readings, and gaps mean no readings were saved. Point at a chart to read past values."}
       </p>
     </div>
   );

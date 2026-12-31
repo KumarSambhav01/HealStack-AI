@@ -1,84 +1,96 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { Facts } from "@/components/Facts";
-import { IncidentTable } from "@/components/IncidentTable";
-import { ReadingsTable } from "@/components/ReadingsTable";
-import { StatusBanner } from "@/components/StatusBanner";
-import { VitalsMonitor } from "@/components/VitalsMonitor";
-import { useSystem } from "@/context/SystemContext";
-import { usePolling } from "@/hooks/usePolling";
-import { getLiveUsage, getUsageHistory } from "@/services/api";
+import Link from "next/link";
+import { useEffect } from "react";
+import { StatusIcon } from "@/components/StatusIcon";
+import { useSiteOptions } from "@/hooks/useSiteOptions";
+import { REPOSITORY } from "@/lib/pages";
+import { getUser } from "@/services/api";
 
-const RANGES = [
-  { minutes: 60, label: "1 hour" },
-  { minutes: 360, label: "6 hours" },
-  { minutes: 1440, label: "24 hours" },
-];
+export default function FrontPage() {
+  const options = useSiteOptions();
 
-export default function DashboardPage() {
-  const { state, failed, containers } = useSystem();
-  const [minutes, setMinutes] = useState(60);
-  const loadUsage = useCallback(
-    (signal: AbortSignal) => getUsageHistory(minutes, signal),
-    [minutes],
-  );
-  const usage = usePolling(loadUsage, 10_000);
-  const live = usePolling(getLiveUsage, 3_000);
-
-  const working = containers?.managed.filter((c) => c.is_working).length;
+  // People who are signed in want to see their backends.
+  useEffect(() => {
+    const controller = new AbortController();
+    getUser(controller.signal)
+      .then(() => window.location.replace("/backends"))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   return (
-    <main>
-      <StatusBanner state={state} usage={usage.data} failed={failed} />
+    <main className="front">
+      <section className="front-top">
+        <div>
+          <h1>Know when your backend goes down, and why</h1>
+          <p>
+            HealStack opens your API every minute. When it stops working, you get
+            a message with the likely cause and what to look at first.
+          </p>
+          {options?.sign_up_open ? (
+            <Link href="/sign-up" className="button primary large">Check my backend</Link>
+          ) : (
+            <Link href="/login" className="button primary large">Sign in</Link>
+          )}
+          {options?.sign_up_open && (
+            <p className="front-note">
+              Up to {options.backends_per_user} backends. You only need an email address.
+            </p>
+          )}
+        </div>
 
-      {state && usage.data && (
-        <>
-          <Facts
-            facts={[
-              {
-                label: "Containers working",
-                value: containers?.docker_available
-                  ? `${working} of ${containers.managed.length}`
-                  : "–",
-                note: containers && !containers.docker_available ? "Docker isn't answering" : undefined,
-              },
-              { label: "Problems fixed", value: String(state.healing.fixed) },
-              { label: "Automatic healing", value: state.healing.automatic ? "On" : "Off" },
-            ]}
-          />
+        <figure>
+          <figcaption>What an alert looks like</figcaption>
+          <div className="panel message">
+            <p className="message-title">
+              <StatusIcon tone="critical" size={22} />
+              Shop API is down
+            </p>
+            <p>https://api.shop.example/health</p>
+            <p>
+              Your program does not answer the web server in front of it (status
+              502). It may have crashed, be overloaded or still be starting. The
+              web server itself works.
+            </p>
+            <p>
+              Its answers had become slower just before: 2100 ms, where 140 ms is
+              typical. That often means it was overloaded.
+            </p>
+          </div>
+          <div className="panel message">
+            <p className="message-title">
+              <StatusIcon tone="good" size={22} />
+              Shop API works again
+            </p>
+            <p>It was down for 6 min.</p>
+          </div>
+        </figure>
+      </section>
 
-          <section aria-labelledby="usage-heading">
-            <div className="section-head">
-              <h2 id="usage-heading">Usage</h2>
-              <div className="ranges" role="group" aria-label="Time range">
-                {RANGES.map((range) => (
-                  <button
-                    key={range.minutes}
-                    type="button"
-                    aria-pressed={range.minutes === minutes}
-                    onClick={() => setMinutes(range.minutes)}
-                  >
-                    {range.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <VitalsMonitor
-              usage={usage.data}
-              incidents={state.incidents}
-              live={live.error ? null : live.data}
-              minutes={minutes}
-            />
-            <ReadingsTable readings={usage.data.readings} />
-          </section>
-
-          <section aria-labelledby="incidents-heading">
-            <h2 id="incidents-heading">Incidents</h2>
-            <IncidentTable incidents={state.incidents} now={state.fetchedAt} />
-          </section>
-        </>
-      )}
+      <section className="front-points">
+        <div>
+          <h2>Nothing to install</h2>
+          <p>
+            Add the address of your API. An address such as /health that answers
+            without a login is best.
+          </p>
+        </div>
+        <div>
+          <h2>Few false alarms</h2>
+          <p>
+            One failed check is repeated after 20 seconds. Only when that fails
+            too do you get a message, by email or Telegram.
+          </p>
+        </div>
+        <div>
+          <h2>Repairs itself on your server</h2>
+          <p>
+            Run HealStack yourself and it also restarts crashed Docker
+            containers. It is open source: <a href={REPOSITORY}>see the code</a>.
+          </p>
+        </div>
+      </section>
     </main>
   );
 }

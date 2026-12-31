@@ -1,8 +1,9 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
 from backend.app.ai_engine import root_cause
+from backend.app.core.clock import utc_now
 from backend.app.models.anomaly import Anomaly
 from backend.app.models.incident import Incident
 from backend.app.models.monitoring_metric import MonitoringMetric
@@ -17,7 +18,6 @@ from backend.app.monitoring.process_snapshot import (
 from backend.app.monitoring.scheduler import MonitoringScheduler
 from backend.app.services.incident_service import report_incident
 
-KEY = {"X-API-Key": "test-key"}
 
 
 @pytest.fixture
@@ -34,7 +34,7 @@ def programs(monkeypatch):
 
 
 def add_readings(db, cpu_values):
-    now = datetime.utcnow()
+    now = utc_now()
     count = len(cpu_values)
     for i, cpu in enumerate(cpu_values):
         db.add(MonitoringMetric(
@@ -148,7 +148,7 @@ def test_repeated_crashes_are_counted(db, fake_docker):
 
 
 def test_temp_folder_filled_by_the_test(client):
-    client.post("/api/v1/healing/scenarios/temp-files", headers=KEY)
+    client.post("/api/v1/healing/scenarios/temp-files")
     found = client.get("/api/v1/incidents/").json()[0]["root_cause"]
     assert "test" in found["cause"]
     assert found["confidence"] == "HIGH"
@@ -194,10 +194,10 @@ def test_only_new_incidents_are_analysed(db, programs):
 
 
 def test_timeline_tells_the_story_in_order(client, db):
-    client.post("/api/v1/healing/scenarios/temp-files", headers=KEY)
+    client.post("/api/v1/healing/scenarios/temp-files")
     incident_id = client.get("/api/v1/incidents/").json()[0]["id"]
     client.post(
-        "/api/v1/healing/run", headers=KEY,
+        "/api/v1/healing/run",
         json={"incident_id": incident_id, "action_type": "clear_temp_files"}
     )
     url = f"/api/v1/incidents/{incident_id}/timeline"
@@ -218,15 +218,15 @@ def test_deleting_an_incident_deletes_its_cause(client, db):
 def test_waking_up_is_not_a_stall(db, monkeypatch):
     add_readings(db, [5])
     db.query(MonitoringMetric).update(
-        {"created_at": datetime.utcnow() - timedelta(hours=8)}
+        {"created_at": utc_now() - timedelta(hours=8)}
     )
     db.commit()
     dog = watchdog.MonitoringWatchdog
     monkeypatch.setattr(
-        dog, "_watching_since", datetime.utcnow() - timedelta(hours=9)
+        dog, "_watching_since", utc_now() - timedelta(hours=9)
     )
     monkeypatch.setattr(
-        dog, "_last_cycle", datetime.utcnow() - timedelta(hours=8)
+        dog, "_last_cycle", utc_now() - timedelta(hours=8)
     )
     dog._run_cycle()
     assert db.query(Incident).count() == 0

@@ -1,9 +1,7 @@
 from datetime import datetime
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, Field, computed_field, field_validator
-
-from backend.app.healing.policy import recommend_action
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # HEALING is missing on purpose: only the healing engine sets it.
 IncidentStatus = Literal["OPEN", "RESOLVED", "CLOSED"]
@@ -40,8 +38,15 @@ class RootCauseResponse(BaseModel):
     confidence: str
     evidence: List[str]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SummaryResponse(BaseModel):
+    text: str
+    model: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
 
 
 class TimelineEvent(BaseModel):
@@ -52,6 +57,8 @@ class TimelineEvent(BaseModel):
 
 class IncidentResponse(IncidentBase):
     id: int
+    computer_id: int
+    computer_name: str
     incident_type: str
     target: Optional[str] = None
     status: str
@@ -66,11 +73,9 @@ class IncidentResponse(IncidentBase):
     # is unknown. Only filled in by the incident list.
     includes_downtime: bool = False
 
-    @computed_field
-    @property
-    def healing_action(self) -> Optional[str]:
-        """The action that may heal this incident, if there is one."""
-        return recommend_action(self.incident_type)
+    # The action that may heal this incident, if there is one
+    healing_action: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    summary: Optional[SummaryResponse] = None
+
+    model_config = ConfigDict(from_attributes=True)

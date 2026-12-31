@@ -10,7 +10,6 @@ from backend.app.monitoring.container_watcher import (
 )
 from backend.app.services.settings_service import set_automatic_healing
 
-KEY = {"X-API-Key": "test-key"}
 HEALING = "/api/v1/healing"
 
 
@@ -28,8 +27,7 @@ def incidents(db):
 def heal(client, incident_id):
     return client.post(
         f"{HEALING}/run",
-        json={"incident_id": incident_id, "action_type": "restart_container"},
-        headers=KEY
+        json={"incident_id": incident_id, "action_type": "restart_container"}
     )
 
 
@@ -151,17 +149,17 @@ def test_healing_while_docker_is_off_fails_cleanly(db, client, fake_docker):
 
 def test_crash_scenario(db, client, fake_docker):
     url = f"{HEALING}/scenarios/container"
-    response = client.post(url, headers=KEY)
+    response = client.post(url)
     assert response.status_code == 409
     assert "docker compose up" in response.json()["detail"]
 
     demo = fake_docker.add("healstack_demo")
-    assert client.post(url, headers=KEY).status_code == 200
+    assert client.post(url).status_code == 200
     assert demo.attrs["State"]["Status"] == "exited"
-    assert client.post(url, headers=KEY).status_code == 409
+    assert client.post(url).status_code == 409
 
     fake_docker.is_running = False
-    assert client.post(url, headers=KEY).status_code == 409
+    assert client.post(url).status_code == 409
 
 
 # Automatic healing
@@ -175,10 +173,7 @@ def test_automatic_healing_is_off_until_turned_on(db, client, fake_docker):
     assert heal_open_incidents(db) == 0
 
     url = f"{HEALING}/settings"
-    assert client.put(url, json={"automatic": True}).status_code == 401
-    assert client.put(
-        url, json={"automatic": True}, headers=KEY
-    ).status_code == 200
+    assert client.put(url, json={"automatic": True}).status_code == 200
 
     db.rollback()
     assert heal_open_incidents(db) == 1

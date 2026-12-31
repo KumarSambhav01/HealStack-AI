@@ -6,9 +6,8 @@ from sqlalchemy import DateTime
 from sqlalchemy import ForeignKey
 from sqlalchemy import Index
 
-from datetime import datetime
-
 from backend.app.core.database import Base
+from backend.app.core.clock import utc_now
 
 
 class Anomaly(Base):
@@ -64,5 +63,5 @@ class Anomaly(Base):
 
     created_at = Column(
         DateTime,
-        default=datetime.utcnow
+        default=utc_now
     )

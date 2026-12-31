@@ -2,14 +2,15 @@ import os
 import sys
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 
 import pytest
+from conftest import sign_in_client
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 
 from backend.app.core.config import settings
-from backend.app.core.database import SessionLocal
+from backend.app.core.clock import utc_now
 from backend.app.healing import temp_files
 from backend.app.healing.actions import ACTIONS, Action
 from backend.app.main import app
@@ -21,7 +22,6 @@ from backend.app.monitoring.scheduler import MonitoringScheduler
 from backend.app.monitoring.watchdog import check_monitoring
 from backend.app.services.healing_service import recover_interrupted_actions
 
-KEY = {"X-API-Key": "test-key"}
 RUN = "/api/v1/healing/run"
 HISTORY = "/api/v1/healing/history"
 
@@ -47,11 +47,10 @@ def add_file(folder, name, size_mb=1, age_hours=2):
     return path
 
 
-def heal(client, incident_id, action="clear_temp_files", headers=KEY):
+def heal(client, incident_id, action="clear_temp_files"):
     return client.post(
         RUN,
-        json={"incident_id": incident_id, "action_type": action},
-        headers=headers
+        json={"incident_id": incident_id, "action_type": action}
     )
 
 
@@ -67,7 +66,7 @@ def replace_action(monkeypatch, name, function):
 
 
 def test_full_temp_folder_is_detected_healed_and_verified(client, temp_dir):
-    response = client.post("/api/v1/healing/scenarios/temp-files", headers=KEY)
+    response = client.post("/api/v1/healing/scenarios/temp-files")
     assert response.status_code == 200
     assert temp_files.folder_size_mb() > settings.TEMP_FOLDER_LIMIT_MB
 
@@ -166,21 +165,6 @@ def test_gives_up_after_three_failures(client, db, monkeypatch):
 # Refused requests
 
 
-@pytest.mark.parametrize("headers", [{}, {"X-API-Key": "wrong"}])
-def test_key_is_required(client, db, headers):
-    incident_id = add_incident(db, "TEMP_FILES")
-    assert heal(client, incident_id, headers=headers).status_code == 401
-    scenario = "/api/v1/healing/scenarios/service"
-    assert client.post(scenario, headers=headers).status_code == 401
-    assert client.get(HISTORY).json() == []
-
-
-def test_healing_is_off_without_a_configured_key(client, db, monkeypatch):
-    monkeypatch.setattr(settings, "HEALING_API_KEY", "")
-    incident_id = add_incident(db, "TEMP_FILES")
-    assert heal(client, incident_id, headers={"X-API-Key": ""}).status_code == 503
-
-
 @pytest.mark.parametrize("incident_type", ["CPU", "MEMORY", "MANUAL"])
 def test_incidents_without_a_safe_action_are_refused(client, db, incident_type):
     assert heal(client, add_incident(db, incident_type)).status_code == 422
@@ -196,7 +180,7 @@ def test_unknown_input_is_refused(client, db, change):
         "action_type": "clear_temp_files",
         **change
     }
-    assert client.post(RUN, json=body, headers=KEY).status_code == 422
+    assert client.post(RUN, json=body).status_code == 422
     assert client.get(HISTORY).json() == []
 
 
@@ -363,17 +347,17 @@ def test_temp_folder_that_is_a_link_is_refused(temp_dir, tmp_path):
 def add_metric(db, minutes_ago):
     db.add(MonitoringMetric(
         cpu_usage=1, memory_usage=1, disk_usage=1,
-        created_at=datetime.utcnow() - timedelta(minutes=minutes_ago)
+        created_at=utc_now() - timedelta(minutes=minutes_ago)
     ))
     db.commit()
 
 
 def test_watchdog(db):
-    long_ago = datetime.utcnow() - timedelta(hours=1)
+    long_ago = utc_now() - timedelta(hours=1)
 
     add_metric(db, 10)
     # The backend has only just started: not a stall.
-    check_monitoring(db, datetime.utcnow())
+    check_monitoring(db, utc_now())
     assert db.query(Incident).count() == 0
 
     check_monitoring(db, long_ago)
@@ -392,6 +376,7 @@ def test_paused_monitoring_is_really_restarted(db, set_usage):
 
     # As a context manager, so the real background loops run.
     with TestClient(app) as client:
+        sign_in_client(client, db)
         for _ in range(50):
             if db.query(MonitoringMetric).count():
                 break
@@ -399,7 +384,7 @@ def test_paused_monitoring_is_really_restarted(db, set_usage):
             time.sleep(0.1)
 
         url = "/api/v1/healing/scenarios/monitoring"
-        assert client.post(url, headers=KEY).status_code == 200
+        assert client.post(url).status_code == 200
         assert MonitoringScheduler._task is None
 
         incident_id = add_incident(db, "MONITOR_STALLED")
@@ -419,6 +404,7 @@ def test_restart_without_new_readings_is_not_a_recovery(
     set_usage()
 
     with TestClient(app) as client:
+        sign_in_client(client, db)
         time.sleep(0.5)
 
         def broken():
@@ -442,7 +428,7 @@ def utc(value):
 
 
 def test_time_with_the_backend_off_is_marked(client, db):
-    now = datetime.utcnow()
+    now = utc_now()
     for minutes in (300, 299, 298, 60, 59, 58, 57):
         add_metric(db, minutes)
 
@@ -463,29 +449,3 @@ def test_time_with_the_backend_off_is_marked(client, db):
         for row in client.get("/api/v1/incidents/").json()
     }
     assert marked == {across_the_gap: True, while_running: False}
-
-
-def test_setup_script_keeps_other_settings(tmp_path, monkeypatch, capsys):
-    import importlib.util
-    from pathlib import Path
-
-    script = Path(__file__).parents[2] / "scripts" / "create_healing_key.py"
-    spec = importlib.util.spec_from_file_location("create_healing_key", script)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-
-    backend, frontend = tmp_path / ".env", tmp_path / ".env.local"
-    backend.write_text("A=1\nHEALING_API_KEY=\nB=2")
-    monkeypatch.setattr(module, "ROOT", tmp_path)
-    monkeypatch.setattr(module, "FILES", [backend, frontend])
-
-    module.main()
-    first = backend.read_text()
-    module.main()
-
-    lines = first.splitlines()
-    assert lines[0] == "A=1" and lines[2] == "B=2"
-    assert len(lines[1]) > 40
-    assert backend.read_text() == first
-    assert frontend.read_text() == lines[1] + "\n"
-    assert lines[1].split("=", 1)[1] not in capsys.readouterr().out
