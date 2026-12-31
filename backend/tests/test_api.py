@@ -76,12 +76,3 @@ def test_anomaly_detection_still_works(client, db):
     found = client.post("/api/v1/anomalies/run").json()
     assert 99 in [anomaly["metric_value"] for anomaly in found]
     assert len(client.get("/api/v1/anomalies/").json()) == len(found)
-
-
-@pytest.mark.parametrize("origin, allowed", [
-    ("http://localhost:3000", True),
-    ("https://evil.example", False),
-])
-def test_only_the_frontend_may_call_from_a_browser(client, origin, allowed):
-    headers = client.get("/health", headers={"Origin": origin}).headers
-    assert ("access-control-allow-origin" in headers) is allowed

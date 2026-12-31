@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
-from backend.app.core.security import require_healing_key
 
 from backend.app.schemas.healing import (
     ActionStatus,
@@ -34,8 +33,7 @@ router = APIRouter(
 @router.post(
     "/run",
     response_model=HealingActionResponse,
-    status_code=201,
-    dependencies=[Depends(require_healing_key)]
+    status_code=201
 )
 def run_healing(
     request: HealingRequest,
@@ -77,8 +75,7 @@ def healing_summary(
 
 @router.put(
     "/settings",
-    response_model=HealingSettings,
-    dependencies=[Depends(require_healing_key)]
+    response_model=HealingSettings
 )
 def change_settings(
     new: HealingSettings,
@@ -91,8 +88,7 @@ def change_settings(
 
 @router.post(
     "/scenarios/{name}",
-    response_model=ScenarioResponse,
-    dependencies=[Depends(require_healing_key)]
+    response_model=ScenarioResponse
 )
 def start_scenario(
     name: Literal["cpu", "container", "temp-files", "monitoring", "service"],

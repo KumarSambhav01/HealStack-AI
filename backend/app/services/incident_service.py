@@ -1,9 +1,11 @@
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
+from backend.app.models.computer import LOCAL_COMPUTER_ID
 from backend.app.models.healing_action import HealingAction
 from backend.app.models.incident import Incident
 from backend.app.models.monitoring_metric import MonitoringMetric
@@ -14,6 +16,7 @@ from backend.app.schemas.incident import (
     IncidentUpdate
 )
 
+from backend.app.services.alert_service import alert_opened
 from backend.app.services.monitoring_metric_service import get_all_metrics
 from backend.app.services.root_cause_service import save_root_cause
 
@@ -49,17 +52,22 @@ def create_incident(
 
 def report_incident(
     db: Session,
-    data: dict
+    data: dict,
+    programs: Optional[dict] = None
 ):
     """
-    Record a detected problem. While an incident of the same type (and
-    for the same target) is still active it is updated, so one problem never becomes many incidents.
+    Record a detected problem. While an incident of the same type (on the
+    same computer and for the same target) is still active it is updated, so
+    one problem never becomes many incidents.
 
     Returns the incident and whether it is new.
     """
     incident = (
         db.query(Incident)
         .filter(
+            Incident.computer_id == data.get(
+                "computer_id", LOCAL_COMPUTER_ID
+            ),
             Incident.incident_type == data["incident_type"],
             Incident.target.is_not_distinct_from(data.get("target")),
             Incident.status.in_(ACTIVE_STATUSES)
@@ -81,20 +89,22 @@ def report_incident(
     db.refresh(incident)
 
     if is_new:
-        save_root_cause(db, incident)
+        save_root_cause(db, incident, programs)
+        alert_opened(db, incident)
 
     return incident, is_new
 
 
 def resolve_recovered_incidents(
-    db: Session
+    db: Session,
+    computer_id: int = LOCAL_COMPUTER_ID
 ):
     """
     Resolve open incidents once their metric has been normal for several
     readings in a row. A single low reading is not enough, because usage
     often dips for a moment in the middle of a problem.
     """
-    readings = get_all_metrics(db, settings.RECOVERY_READINGS)
+    readings = get_all_metrics(db, settings.RECOVERY_READINGS, computer_id)
 
     if len(readings) < settings.RECOVERY_READINGS:
         return 0
@@ -110,13 +120,16 @@ def resolve_recovered_incidents(
         )
     ]
 
-    return resolve_open_incidents(db, recovered_types)
+    return resolve_open_incidents(
+        db, recovered_types, computer_id=computer_id
+    )
 
 
 def resolve_open_incidents(
     db: Session,
     incident_types: list,
-    target: Optional[str] = None
+    target: Optional[str] = None,
+    computer_id: int = LOCAL_COMPUTER_ID
 ):
     """
     Resolve the open incidents of these types. One that is being healed is
@@ -125,6 +138,7 @@ def resolve_open_incidents(
     resolved = (
         db.query(Incident)
         .filter(
+            Incident.computer_id == computer_id,
             Incident.incident_type.in_(incident_types),
             Incident.target.is_not_distinct_from(target),
             Incident.status == "OPEN"
@@ -174,7 +188,11 @@ def get_incidents(
 ):
     incidents = (
         db.query(Incident)
-        .options(selectinload(Incident.root_cause))
+        .options(
+            joinedload(Incident.computer),
+            selectinload(Incident.root_cause),
+            selectinload(Incident.summary)
+        )
         .order_by(Incident.id.desc())
         .all()
     )
@@ -187,7 +205,7 @@ def get_incidents(
             and incident.resolved_at is not None
             and any(
                 start < incident.resolved_at and end > incident.created_at
-                for start, end in gaps
+                for start, end in gaps.get(incident.computer_id, [])
             )
         )
 
@@ -196,31 +214,38 @@ def get_incidents(
 
 def monitoring_gaps(
     db: Session
-):
+) -> Dict[int, list]:
     """
-    Periods without readings, when HealStack was not running. An incident
-    can't be resolved during one, so it may look longer than it really was.
+    For each computer the periods without readings, when it or HealStack was
+    off. An incident can't be resolved during one, so it may look longer than
+    it really was.
     """
     previous = func.lag(MonitoringMetric.created_at).over(
+        partition_by=MonitoringMetric.computer_id,
         order_by=MonitoringMetric.created_at
     )
     readings = select(
+        MonitoringMetric.computer_id,
         previous.label("start"),
         MonitoringMetric.created_at.label("end")
     ).subquery()
 
     rows = db.execute(
-        select(readings.c.start, readings.c.end)
+        select(readings)
         .where(readings.c.end - readings.c.start > timedelta(
             seconds=max(180, 3 * settings.MONITORING_INTERVAL_SECONDS)
         ))
     )
+    gaps = defaultdict(list)
 
-    # Metric times are stored in UTC without a time zone.
-    return [
-        (start.replace(tzinfo=timezone.utc), end.replace(tzinfo=timezone.utc))
-        for start, end in rows
-    ]
+    for computer_id, start, end in rows:
+        # Metric times are stored in UTC without a time zone.
+        gaps[computer_id].append((
+            start.replace(tzinfo=timezone.utc),
+            end.replace(tzinfo=timezone.utc)
+        ))
+
+    return gaps
 
 
 def get_incident_by_id(

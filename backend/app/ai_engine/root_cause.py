@@ -5,15 +5,16 @@ Every conclusion comes from a rule and is stored with the evidence behind it.
 When the evidence is thin, the confidence says so. Nothing is guessed.
 """
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 from statistics import median
-from typing import Callable, Dict, List
+from typing import Callable, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
 from backend.app.core.clock import utc_now
 from backend.app.healing import containers, temp_files
 from backend.app.models.anomaly import Anomaly
+from backend.app.models.computer import LOCAL_COMPUTER_ID
 from backend.app.models.incident import Incident
 from backend.app.models.monitoring_metric import MonitoringMetric
 from backend.app.monitoring.process_snapshot import (
@@ -41,13 +42,21 @@ class Finding:
     evidence: List[str] = field(default_factory=list)
 
 
-def analyze(db: Session, incident: Incident) -> Finding:
+def analyze(
+    db: Session,
+    incident: Incident,
+    programs: Optional[dict] = None
+) -> Finding:
+    """
+    programs: the busiest programs by "cpu" and "memory". Needed for other
+    computers; on the local one HealStack looks for itself.
+    """
     rule = RULES.get(incident.incident_type)
 
     if rule is None:
         raise LookupError(f"No rule for {incident.incident_type}")
 
-    finding = rule(db, incident)
+    finding = rule(db, incident, programs or {})
     finding.evidence += _connected_events(db, incident)
 
     return finding
@@ -56,17 +65,31 @@ def analyze(db: Session, incident: Incident) -> Finding:
 # What the rules share
 
 
+def _programs(
+    incident: Incident,
+    programs: dict,
+    kind: str,
+    look: Callable[[], List[ProgramUsage]]
+) -> List[ProgramUsage]:
+    if incident.computer_id == LOCAL_COMPUTER_ID:
+        return look()
+    return programs.get(kind, [])
+
+
 def _percent(value: float) -> str:
     return f"{value:.0f}%"
 
 
-def _change(db: Session, metric: str) -> List[str]:
+def _change(db: Session, incident: Incident, metric: str) -> List[str]:
     """Compare the newest reading with the ones of the last hour."""
     since = utc_now() - timedelta(hours=1)
     values = [
         value for (value,) in
         db.query(getattr(MonitoringMetric, metric))
-        .filter(MonitoringMetric.created_at >= since)
+        .filter(
+            MonitoringMetric.computer_id == incident.computer_id,
+            MonitoringMetric.created_at >= since
+        )
         .order_by(MonitoringMetric.id)
     ]
 
@@ -99,6 +122,7 @@ def _connected_events(db: Session, incident: Incident) -> List[str]:
         db.query(Incident)
         .filter(
             Incident.id != incident.id,
+            Incident.computer_id == incident.computer_id,
             Incident.created_at.between(since, incident.created_at)
         )
         .order_by(Incident.id.desc())
@@ -111,8 +135,9 @@ def _connected_events(db: Session, incident: Incident) -> List[str]:
 
     unusual = (
         db.query(Anomaly)
+        .join(MonitoringMetric, MonitoringMetric.id == Anomaly.metric_id)
         .filter(
-            Anomaly.metric_id.is_not(None),
+            MonitoringMetric.computer_id == incident.computer_id,
             Anomaly.created_at >= since.astimezone(
                 timezone.utc
             ).replace(tzinfo=None)
@@ -153,10 +178,10 @@ def _list_programs(programs: List[ProgramUsage]) -> List[str]:
 # The rules, one per incident type
 
 
-def _high_cpu(db: Session, incident: Incident) -> Finding:
-    programs = programs_by_cpu()
+def _high_cpu(db: Session, incident: Incident, programs: dict) -> Finding:
+    programs = _programs(incident, programs, "cpu", programs_by_cpu)
     total = sum(program.percent for program in programs)
-    evidence = _change(db, "cpu_usage")
+    evidence = _change(db, incident, "cpu_usage")
 
     if total < 40:
         return Finding(
@@ -185,9 +210,9 @@ def _high_cpu(db: Session, incident: Incident) -> Finding:
     return Finding("Many programs are busy at the same time", MEDIUM, evidence)
 
 
-def _high_memory(db: Session, incident: Incident) -> Finding:
-    programs = programs_by_memory()
-    evidence = _list_programs(programs) + _change(db, "memory_usage")
+def _high_memory(db: Session, incident: Incident, programs: dict) -> Finding:
+    programs = _programs(incident, programs, "memory", programs_by_memory)
+    evidence = _list_programs(programs) + _change(db, incident, "memory_usage")
 
     if not programs:
         return Finding("The cause could not be determined", LOW, evidence)
@@ -207,9 +232,10 @@ def _high_memory(db: Session, incident: Incident) -> Finding:
     )
 
 
-def _full_disk(db: Session, incident: Incident) -> Finding:
-    evidence = _change(db, "disk_usage")
-    size = temp_files.folder_size_mb()
+def _full_disk(db: Session, incident: Incident, programs: dict) -> Finding:
+    evidence = _change(db, incident, "disk_usage")
+    is_local = incident.computer_id == LOCAL_COMPUTER_ID
+    size = temp_files.folder_size_mb() if is_local else 0
 
     if size >= 1:
         evidence.append(
@@ -228,7 +254,7 @@ def _full_disk(db: Session, incident: Incident) -> Finding:
     )
 
 
-def _temp_files(db: Session, incident: Incident) -> Finding:
+def _temp_files(db: Session, incident: Incident, programs: dict) -> Finding:
     count, tests = temp_files.count_files()
     evidence = [
         f"The folder holds {count} files with "
@@ -246,7 +272,11 @@ def _temp_files(db: Session, incident: Incident) -> Finding:
     )
 
 
-def _monitoring_stopped(db: Session, incident: Incident) -> Finding:
+def _monitoring_stopped(
+    db: Session,
+    incident: Incident,
+    programs: dict
+) -> Finding:
     # Imported here, because the scheduler itself reports incidents.
     from backend.app.monitoring.scheduler import MonitoringScheduler
 
@@ -280,7 +310,11 @@ EXIT_CODES = {
 }
 
 
-def _container_down(db: Session, incident: Incident) -> Finding:
+def _container_down(
+    db: Session,
+    incident: Incident,
+    programs: dict
+) -> Finding:
     info = containers.get(incident.target)
     evidence = []
 
@@ -330,7 +364,20 @@ def _container_down(db: Session, incident: Incident) -> Finding:
     return Finding(cause, confidence, evidence)
 
 
-def _test_service(db: Session, incident: Incident) -> Finding:
+def _computer_offline(
+    db: Session,
+    incident: Incident,
+    programs: dict
+) -> Finding:
+    return Finding(
+        "It is switched off, asleep or without internet, or its agent has "
+        "stopped",
+        LOW,
+        ["HealStack can't look inside a computer that does not answer."]
+    )
+
+
+def _test_service(db: Session, incident: Incident, programs: dict) -> Finding:
     return Finding("It was created as a test", HIGH)
 
 
@@ -338,12 +385,13 @@ def _capital(name: str) -> str:
     return name[0].upper() + name[1:]
 
 
-RULES: Dict[str, Callable[[Session, Incident], Finding]] = {
+RULES: Dict[str, Callable[[Session, Incident, dict], Finding]] = {
     "CPU": _high_cpu,
     "MEMORY": _high_memory,
     "DISK": _full_disk,
     "TEMP_FILES": _temp_files,
     "MONITOR_STALLED": _monitoring_stopped,
     "CONTAINER_DOWN": _container_down,
+    "COMPUTER_OFFLINE": _computer_offline,
     "SERVICE_DOWN": _test_service
 }

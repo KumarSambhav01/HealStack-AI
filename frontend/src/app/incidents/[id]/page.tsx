@@ -6,10 +6,11 @@ import { useCallback, useState } from "react";
 import { HealControls } from "@/components/HealControls";
 import { Offline } from "@/components/Offline";
 import { StatusIcon } from "@/components/StatusIcon";
+import { Summary } from "@/components/Summary";
 import { Timeline } from "@/components/Timeline";
 import { useSystem } from "@/context/SystemContext";
 import { usePolling } from "@/hooks/usePolling";
-import { dateTime, span, toMs } from "@/lib/format";
+import { dateTime, span, toMs, onComputer } from "@/lib/format";
 import { isActive, STATUS_NAMES, type Confidence, type Incident } from "@/lib/types";
 import { getTimeline } from "@/services/api";
 
@@ -45,7 +46,7 @@ export default function IncidentPage() {
         <div className="hero">
           <h1>{state ? "This incident doesn't exist" : "Incident"}</h1>
         </div>
-        {failed ? <Offline /> : state && <Link href="/">Go to the dashboard</Link>}
+        {failed ? <Offline /> : state && <Link href="/server">Go to the dashboard</Link>}
       </main>
     );
   }
@@ -59,6 +60,7 @@ export default function IncidentPage() {
         <div>
           <h1>{incident.title}</h1>
           <p>{summary(incident, state!.fetchedAt)}</p>
+          {state!.computers.length > 1 && <p>{onComputer(incident)}</p>}
           <p>{incident.description}</p>
           {isActive(incident) && (
             <HealControls
@@ -73,6 +75,8 @@ export default function IncidentPage() {
         </div>
       </div>
       <p className="result-message" role="status">{message}</p>
+
+      <Summary incident={incident} onChanged={refresh} />
 
       <div className="incident-columns">
         <section aria-labelledby="cause-heading">

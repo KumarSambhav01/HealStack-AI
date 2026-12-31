@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -18,7 +18,6 @@ from backend.app.monitoring.process_snapshot import (
 from backend.app.monitoring.scheduler import MonitoringScheduler
 from backend.app.services.incident_service import report_incident
 
-KEY = {"X-API-Key": "test-key"}
 
 
 @pytest.fixture
@@ -149,7 +148,7 @@ def test_repeated_crashes_are_counted(db, fake_docker):
 
 
 def test_temp_folder_filled_by_the_test(client):
-    client.post("/api/v1/healing/scenarios/temp-files", headers=KEY)
+    client.post("/api/v1/healing/scenarios/temp-files")
     found = client.get("/api/v1/incidents/").json()[0]["root_cause"]
     assert "test" in found["cause"]
     assert found["confidence"] == "HIGH"
@@ -195,10 +194,10 @@ def test_only_new_incidents_are_analysed(db, programs):
 
 
 def test_timeline_tells_the_story_in_order(client, db):
-    client.post("/api/v1/healing/scenarios/temp-files", headers=KEY)
+    client.post("/api/v1/healing/scenarios/temp-files")
     incident_id = client.get("/api/v1/incidents/").json()[0]["id"]
     client.post(
-        "/api/v1/healing/run", headers=KEY,
+        "/api/v1/healing/run",
         json={"incident_id": incident_id, "action_type": "clear_temp_files"}
     )
     url = f"/api/v1/incidents/{incident_id}/timeline"

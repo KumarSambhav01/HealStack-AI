@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models.anomaly import Anomaly
 from backend.app.models.incident import Incident
+from backend.app.models.monitoring_metric import MonitoringMetric
 
 BEFORE = timedelta(minutes=10)
 
@@ -61,8 +62,9 @@ def _anomalies(db: Session, incident: Incident) -> List[dict]:
 
     rows = (
         db.query(Anomaly)
+        .join(MonitoringMetric, MonitoringMetric.id == Anomaly.metric_id)
         .filter(
-            Anomaly.metric_id.is_not(None),
+            MonitoringMetric.computer_id == incident.computer_id,
             Anomaly.created_at.between(
                 naive(incident.created_at - BEFORE), naive(end)
             )

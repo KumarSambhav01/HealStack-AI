@@ -20,6 +20,11 @@ export function usePolling<T>(
     let timer: ReturnType<typeof setTimeout>;
 
     async function run() {
+      // Nobody is looking, so don't keep the server busy.
+      if (document.hidden) {
+        timer = setTimeout(run, 1_000);
+        return;
+      }
       try {
         const result = await load(controller.signal);
         if (controller.signal.aborted) return;

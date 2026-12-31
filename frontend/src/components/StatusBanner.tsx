@@ -1,6 +1,6 @@
 import { duration, toMs } from "@/lib/format";
 import { isActive, METRICS } from "@/lib/types";
-import { API_URL, type SystemState, type UsageHistory } from "@/services/api";
+import type { SystemState, UsageHistory } from "@/services/api";
 import { StatusIcon, type Tone } from "./StatusIcon";
 
 const STALE_AFTER_MS = 3 * 60_000;
@@ -15,17 +15,18 @@ interface Props {
   state: SystemState | null;
   usage: UsageHistory | null;
   failed: boolean;
+  /** Only the local computer is read by HealStack itself. */
+  isLocal: boolean;
 }
 
-function describe({ state, usage, failed }: Props): Status {
+function describe({ state, usage, failed, isLocal }: Props): Status {
   if (failed) {
     return {
       tone: "critical",
       title: "Can't reach the backend",
       detail: (
         <>
-          Nothing is answering properly at {API_URL}. Check that Docker is
-          running, then start the backend from the project folder:{" "}
+          Check that Docker is running, then start the backend from the project folder:{" "}
           <code>python -m uvicorn backend.app.main:app --reload --reload-dir backend</code>
           {state && " The readings below are from before the connection was lost."}
         </>
@@ -43,7 +44,7 @@ function describe({ state, usage, failed }: Props): Status {
 
   const stalled = active.some((i) => i.incident_type === "MONITOR_STALLED");
 
-  if (age > STALE_AFTER_MS) {
+  if (isLocal && age > STALE_AFTER_MS) {
     return {
       tone: "critical",
       title: "Monitoring has stopped",
@@ -68,10 +69,12 @@ function describe({ state, usage, failed }: Props): Status {
   const newest = active[0];
   const metric = METRICS.find((m) => m.type === newest.incident_type);
   const others = active.length - 1;
+  const isElsewhere = state.computers.some((c) => c.id === newest.computer_id && !c.is_local);
+  const place = isElsewhere ? ` on ${newest.computer_name}` : "";
 
   return {
     tone: "critical",
-    title: metric ? `${metric.name} usage is too high` : newest.title,
+    title: metric ? `${metric.name} usage is too high${place}` : newest.title,
     detail: [
       newest.root_cause && `Likely cause: ${newest.root_cause.cause}.`,
       `Open for ${duration(fetchedAt - toMs(newest.created_at))}.`,

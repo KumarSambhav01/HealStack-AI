@@ -1,0 +1,12 @@
+# Caddy gets and renews the HTTPS certificate by itself.
+# Replace the address with your own domain.
+healstack.example.com {
+	encode gzip
+
+	# Only the website is passed on. It forwards API requests to the backend,
+	# which stays unreachable from outside. Caddy replaces X-Forwarded-For, so
+	# nobody can fake their address to get around the sign-in limit.
+	reverse_proxy 127.0.0.1:3000
+
+	header Strict-Transport-Security "max-age=31536000"
+}

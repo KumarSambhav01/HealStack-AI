@@ -6,10 +6,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from backend.app.healing.actions import ACTIONS, ActionRun
-from backend.app.healing.policy import MAX_FAILED_ATTEMPTS, recommend_action
+from backend.app.healing.policy import MAX_FAILED_ATTEMPTS
 from backend.app.healing.verifier import last_metric_id, verify
 from backend.app.models.healing_action import HealingAction
 from backend.app.models.incident import Incident
+from backend.app.services.alert_service import alert_healed
 from backend.app.services.settings_service import is_automatic_healing_on
 
 UNFINISHED_STATUSES = ("PENDING", "RUNNING")
@@ -62,7 +63,7 @@ def _reserve(
     if incident is None:
         raise HealingError(404, "Incident not found")
 
-    if recommend_action(incident.incident_type) != action_type:
+    if incident.healing_action != action_type:
         raise HealingError(
             422,
             f"{action_type} is not allowed for "
@@ -173,6 +174,17 @@ def execute_healing_action(
         f"Trigger={triggered_by} "
         f"Status={status} Verification={verification}"
     )
+
+    if not record.is_simulated:
+        alert_healed(
+            db,
+            record.incident,
+            is_fixed=verification == "RECOVERED",
+            details=error or " ".join(run.logs),
+            gives_up=(
+                count_failed_attempts(db, incident_id) >= MAX_FAILED_ATTEMPTS
+            )
+        )
 
     return record
 

@@ -7,6 +7,7 @@ from backend.app.ai_engine.anomaly_detector import (
     AnomalyDetector
 )
 from backend.app.models.anomaly import Anomaly
+from backend.app.models.computer import LOCAL_COMPUTER_ID
 from backend.app.models.monitoring_metric import MonitoringMetric
 from backend.app.services.settings_service import get_setting, put_setting
 
@@ -23,7 +24,8 @@ LOCK_ID = 7301
 
 
 def run_anomaly_detection(
-    db: Session
+    db: Session,
+    computer_id: int = LOCAL_COMPUTER_ID
 ):
     """
     Check the readings that have not been checked yet, each one only once.
@@ -31,12 +33,22 @@ def run_anomaly_detection(
     """
     # Two runs at the same time (the scheduler and an API call) would check
     # the same readings, so the second one waits here for the first.
-    db.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": LOCK_ID})
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(:lock, :computer)"),
+        {"lock": LOCK_ID, "computer": computer_id}
+    )
 
-    last_checked = int(get_setting(db, LAST_CHECKED) or 0)
+    # What is normal differs from computer to computer.
+    setting = LAST_CHECKED
+
+    if computer_id != LOCAL_COMPUTER_ID:
+        setting += f":{computer_id}"
+
+    last_checked = int(get_setting(db, setting) or 0)
 
     readings = (
         db.query(MonitoringMetric)
+        .filter(MonitoringMetric.computer_id == computer_id)
         .order_by(MonitoringMetric.id.desc())
         .limit(HISTORY_SIZE + MAX_NEW)
         .all()
@@ -71,14 +83,14 @@ def run_anomaly_detection(
     ]
 
     db.add_all(saved)
-    put_setting(db, LAST_CHECKED, str(new[-1].id))
+    put_setting(db, setting, str(new[-1].id))
     db.commit()
 
     for anomaly in saved:
         db.refresh(anomaly)
 
     print(
-        f"[ANOMALY DETECTOR] Checked: {len(new)} "
+        f"[ANOMALY DETECTOR] Computer: {computer_id} Checked: {len(new)} "
         f"Anomalies: {len(saved)}"
     )
 
