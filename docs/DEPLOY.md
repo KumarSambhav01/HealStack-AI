@@ -20,6 +20,14 @@ curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
 ```
 
+With 2 GB of memory, add 2 GB of swap space, so that building the website can't run out of memory:
+
+```bash
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
 ## 2. Close everything except SSH and the website
 
 ```bash
@@ -100,7 +108,7 @@ As the user `healstack`, add to `/opt/healstack/.env`:
 SIGN_UP_OPEN=true
 CONTACT_EMAIL=you@example.com
 SMTP_HOST=
-SMTP_PORT=587
+SMTP_PORT=2525
 SMTP_USER=
 SMTP_PASSWORD=
 ALERT_EMAIL_FROM=alerts@your-domain.example
@@ -108,6 +116,8 @@ ALERT_EMAIL_TO=you@example.com
 # Optional, for alerts by Telegram. The README explains how to get a bot.
 TELEGRAM_BOT_TOKEN=
 ```
+
+Use port 2525 if your email service offers it: some server companies, DigitalOcean among them, block the usual ports 25, 465 and 587. For Brevo the host is `smtp-relay.brevo.com`.
 
 Then restart: `sudo systemctl restart healstack-backend`
 
