@@ -1,36 +1,26 @@
-import asyncio
-
-from backend.app.monitoring.monitoring_service import MonitoringService
+from backend.app.core.config import settings
 from backend.app.core.database import SessionLocal
+from backend.app.monitoring.background_loop import BackgroundLoop
+from backend.app.monitoring.monitoring_service import MonitoringService
 
 
-class MonitoringScheduler:
+class MonitoringScheduler(BackgroundLoop):
+    """
+    Runs one monitoring cycle at a fixed interval in the background.
+    """
 
     @staticmethod
-    async def start():
+    def interval_seconds():
+        return settings.MONITORING_INTERVAL_SECONDS
 
-        while True:
+    @staticmethod
+    def _run_cycle():
+        with SessionLocal() as db:
+            result = MonitoringService.run_monitoring_cycle(db)
 
-            db = SessionLocal()
-
-            try:
-
-                result = MonitoringService.run_monitoring_cycle(db)
-
-                print(
-                    f"[MONITORING] "
-                    f"Incidents Created: "
-                    f"{result['incidents_created']}"
-                )
-
-            except Exception as e:
-
-                print(
-                    f"[SCHEDULER ERROR] {e}"
-                )
-
-            finally:
-
-                db.close()
-
-            await asyncio.sleep(60)
+        print(
+            f"[MONITORING] "
+            f"Incidents Created: {result['incidents_created']} "
+            f"Updated: {result['incidents_updated']} "
+            f"Resolved: {result['incidents_resolved']}"
+        )

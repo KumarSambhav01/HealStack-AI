@@ -1,3 +1,5 @@
+from typing import Optional
+
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
@@ -36,12 +38,19 @@ def create_monitoring_metric(
         raise
 
 
-def get_all_metrics(db: Session):
-    return (
+def get_all_metrics(
+    db: Session,
+    limit: Optional[int] = None
+):
+    query = (
         db.query(MonitoringMetric)
         .order_by(MonitoringMetric.created_at.desc())
-        .all()
     )
+
+    if limit:
+        query = query.limit(limit)
+
+    return query.all()
 
 
 def get_latest_metric(db: Session):
@@ -79,4 +88,4 @@ def get_metrics_summary(db: Session):
         "avg_cpu": round(avg_cpu or 0, 2),
         "avg_memory": round(avg_memory or 0, 2),
         "avg_disk": round(avg_disk or 0, 2)
-    }
+    }

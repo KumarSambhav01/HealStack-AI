@@ -1,7 +1,12 @@
 from datetime import datetime
-from typing import Optional
+from typing import List, Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, computed_field, field_validator
+
+from backend.app.healing.policy import recommend_action
+
+# HEALING is missing on purpose: only the healing engine sets it.
+IncidentStatus = Literal["OPEN", "RESOLVED", "CLOSED"]
 
 
 class IncidentBase(BaseModel):
@@ -11,21 +16,61 @@ class IncidentBase(BaseModel):
 
 
 class IncidentCreate(IncidentBase):
-    pass
+    title: str = Field(min_length=1, max_length=255)
+    severity: str = Field(min_length=1, max_length=50)
 
 
 class IncidentUpdate(BaseModel):
-    title: Optional[str] = None
+    title: Optional[str] = Field(None, min_length=1, max_length=255)
     description: Optional[str] = None
-    severity: Optional[str] = None
-    status: Optional[str] = None
+    severity: Optional[str] = Field(None, min_length=1, max_length=50)
+    status: Optional[IncidentStatus] = None
+
+    @field_validator("title", "severity", "status")
+    @classmethod
+    def not_null(cls, value):
+        # These may be left out of the request, but not set to null.
+        if value is None:
+            raise ValueError("must not be null")
+        return value
+
+
+class RootCauseResponse(BaseModel):
+    cause: str
+    confidence: str
+    evidence: List[str]
+
+    class Config:
+        from_attributes = True
+
+
+class TimelineEvent(BaseModel):
+    time: datetime
+    kind: str
+    text: str
 
 
 class IncidentResponse(IncidentBase):
     id: int
+    incident_type: str
+    target: Optional[str] = None
     status: str
     created_at: datetime
     updated_at: datetime
+    resolved_at: Optional[datetime] = None
+
+    # Empty for incidents from before step 4 and those created by hand.
+    root_cause: Optional[RootCauseResponse] = None
+
+    # True when HealStack was off for part of the time, so the real duration
+    # is unknown. Only filled in by the incident list.
+    includes_downtime: bool = False
+
+    @computed_field
+    @property
+    def healing_action(self) -> Optional[str]:
+        """The action that may heal this incident, if there is one."""
+        return recommend_action(self.incident_type)
 
     class Config:
-        from_attributes = True
+        from_attributes = True

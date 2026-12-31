@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
@@ -37,9 +39,10 @@ def get_health():
 
 @router.get("/history")
 def get_monitoring_history(
+    limit: Optional[int] = Query(None, ge=1, le=1440),
     db: Session = Depends(get_db)
 ):
-    return get_all_metrics(db)
+    return get_all_metrics(db, limit)
 
 
 @router.get("/latest")
@@ -59,5 +62,6 @@ def get_dashboard_data(
 
     return {
         "latest_metric": latest_metric,
-        "summary": summary
-    }
+        "summary": summary,
+        "thresholds": HealthChecker.thresholds()
+    }
