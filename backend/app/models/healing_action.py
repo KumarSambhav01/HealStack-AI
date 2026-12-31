@@ -30,9 +30,13 @@ class HealingAction(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "action_type IN "
-            "('clear_temp_files', 'restart_monitor', 'restart_service')",
+            "action_type IN ('clear_temp_files', 'restart_monitor', "
+            "'restart_service', 'restart_container')",
             name="ck_healing_actions_action_type"
+        ),
+        CheckConstraint(
+            "triggered_by IN ('MANUAL', 'AUTOMATIC')",
+            name="ck_healing_actions_triggered_by"
         ),
         CheckConstraint(
             "status IN ('PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED')",
@@ -70,6 +74,13 @@ class HealingAction(Base):
 
     action_type = Column(String(50), nullable=False)
 
+    triggered_by = Column(
+        String(20),
+        nullable=False,
+        default="MANUAL",
+        server_default="MANUAL"
+    )
+
     status = Column(String(20), nullable=False, default="PENDING")
 
     verification_status = Column(
@@ -99,3 +110,7 @@ class HealingAction(Base):
     @property
     def incident_title(self):
         return self.incident.title
+
+    @property
+    def detected_at(self):
+        return self.incident.created_at

@@ -1,4 +1,14 @@
-import type { Dashboard, HealingAction, Incident, Reading, Usage } from "@/lib/types";
+import type {
+  Anomaly,
+  ContainerList,
+  Dashboard,
+  HealingAction,
+  HealingSummary,
+  Incident,
+  Reading,
+  TimelineEvent,
+  Usage,
+} from "@/lib/types";
 
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
@@ -18,23 +28,39 @@ async function get<T>(path: string, signal: AbortSignal): Promise<T> {
 export const getLiveUsage = (signal: AbortSignal) =>
   get<Usage>("/monitoring/metrics", signal);
 
-export type Overview = Awaited<ReturnType<typeof getOverview>>;
+export type UsageHistory = Awaited<ReturnType<typeof getUsageHistory>>;
 
-/** Everything the dashboard shows from the database. */
-export async function getOverview(minutes: number, signal: AbortSignal) {
-  const [dashboard, readings, incidents] = await Promise.all([
+export async function getUsageHistory(minutes: number, signal: AbortSignal) {
+  const [dashboard, readings, anomalies] = await Promise.all([
     get<Dashboard>("/monitoring/dashboard", signal),
     get<Reading[]>(`/monitoring/history?limit=${minutes}`, signal),
-    get<Incident[]>("/incidents/", signal),
+    get<Anomaly[]>("/anomalies/?limit=200", signal),
   ]);
   return {
     fetchedAt: Date.now(),
     thresholds: dashboard.thresholds,
     latest: dashboard.latest_metric,
     readings: readings.reverse(), // oldest first, for drawing
-    incidents,
+    anomalies,
   };
 }
+
+export type SystemState = Awaited<ReturnType<typeof getSystemState>>;
+
+/** What every page needs: the incidents and how healing is doing. */
+export async function getSystemState(signal: AbortSignal) {
+  const [incidents, healing] = await Promise.all([
+    get<Incident[]>("/incidents/", signal),
+    get<HealingSummary>("/healing/summary", signal),
+  ]);
+  return { fetchedAt: Date.now(), incidents, healing };
+}
+
+export const getTimeline = (incidentId: number, signal: AbortSignal) =>
+  get<TimelineEvent[]>(`/incidents/${incidentId}/timeline`, signal);
+
+export const getContainers = (signal: AbortSignal) =>
+  get<ContainerList>("/containers/", signal);
 
 export const getHealingHistory = (signal: AbortSignal) =>
   get<HealingAction[]>("/healing/history", signal);
@@ -73,6 +99,9 @@ export const startScenario = (name: string) =>
   send<{ message: string }>("POST", `/api/healing/scenarios/${name}`, {}).then(
     (result) => result.message,
   );
+
+export const setAutomaticHealing = (automatic: boolean) =>
+  send<{ automatic: boolean }>("PUT", "/api/healing/settings", { automatic });
 
 export const closeIncident = (incidentId: number) =>
   send<Incident>("PUT", `${API_URL}/api/v1/incidents/${incidentId}`, {

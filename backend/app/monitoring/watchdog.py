@@ -51,10 +51,12 @@ class MonitoringWatchdog(BackgroundLoop):
     """
 
     _watching_since = None
+    _last_cycle = None
 
     @classmethod
     def start(cls):
         cls._watching_since = datetime.utcnow()
+        cls._last_cycle = None
         super().start()
 
     @staticmethod
@@ -63,5 +65,14 @@ class MonitoringWatchdog(BackgroundLoop):
 
     @staticmethod
     def _run_cycle():
+        now = datetime.utcnow()
+        last = MonitoringWatchdog._last_cycle
+        MonitoringWatchdog._last_cycle = now
+
+        # If the watchdog itself was away for long, the computer was asleep.
+        # Monitoring gets the usual time to catch up before that counts.
+        if last and now - last > timedelta(minutes=2):
+            MonitoringWatchdog._watching_since = now
+
         with SessionLocal() as db:
             check_monitoring(db, MonitoringWatchdog._watching_since)

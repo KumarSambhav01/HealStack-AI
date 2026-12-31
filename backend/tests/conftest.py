@@ -18,7 +18,7 @@ from sqlalchemy import text
 from backend.app.core.config import settings
 from backend.app.core.database import SessionLocal, engine
 from backend.app.core.init_db import init_db
-from backend.app.healing import temp_files
+from backend.app.healing import containers, temp_files
 from backend.app.main import app
 from backend.app.monitoring.metrics_collector import MetricsCollector
 
@@ -50,6 +50,16 @@ def temp_dir(tmp_path, monkeypatch):
     folder = tmp_path / "temp"
     monkeypatch.setattr(temp_files, "TEMP_DIR", folder)
     return folder
+
+
+@pytest.fixture(autouse=True)
+def fake_docker(monkeypatch):
+    """Tests never talk to the real Docker."""
+    from fake_docker import FakeDocker
+
+    fake = FakeDocker()
+    monkeypatch.setattr(containers.docker, "from_env", fake.connect)
+    return fake
 
 
 @pytest.fixture

@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta, timezone
+from typing import List, Optional
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from backend.app.models.healing_action import HealingAction
 from backend.app.models.incident import Incident
@@ -14,6 +15,7 @@ from backend.app.schemas.incident import (
 )
 
 from backend.app.services.monitoring_metric_service import get_all_metrics
+from backend.app.services.root_cause_service import save_root_cause
 
 ACTIVE_STATUSES = ("OPEN", "HEALING")
 
@@ -50,8 +52,8 @@ def report_incident(
     data: dict
 ):
     """
-    Record a detected problem. While an incident of the same type is still
-    active it is updated, so one problem never becomes many incidents.
+    Record a detected problem. While an incident of the same type (and
+    for the same target) is still active it is updated, so one problem never becomes many incidents.
 
     Returns the incident and whether it is new.
     """
@@ -59,6 +61,7 @@ def report_incident(
         db.query(Incident)
         .filter(
             Incident.incident_type == data["incident_type"],
+            Incident.target.is_not_distinct_from(data.get("target")),
             Incident.status.in_(ACTIVE_STATUSES)
         )
         .order_by(Incident.id.desc())
@@ -76,6 +79,9 @@ def report_incident(
 
     db.commit()
     db.refresh(incident)
+
+    if is_new:
+        save_root_cause(db, incident)
 
     return incident, is_new
 
@@ -109,7 +115,8 @@ def resolve_recovered_incidents(
 
 def resolve_open_incidents(
     db: Session,
-    incident_types: list
+    incident_types: list,
+    target: Optional[str] = None
 ):
     """
     Resolve the open incidents of these types. One that is being healed is
@@ -119,6 +126,7 @@ def resolve_open_incidents(
         db.query(Incident)
         .filter(
             Incident.incident_type.in_(incident_types),
+            Incident.target.is_not_distinct_from(target),
             Incident.status == "OPEN"
         )
         .update(
@@ -135,11 +143,38 @@ def resolve_open_incidents(
     return resolved
 
 
+def close_incidents_for_missing_targets(
+    db: Session,
+    incident_type: str,
+    existing_targets: List[str]
+):
+    """Close open incidents about something that no longer exists."""
+    incidents = (
+        db.query(Incident)
+        .filter(
+            Incident.incident_type == incident_type,
+            Incident.status == "OPEN",
+            Incident.target.not_in(existing_targets)
+        )
+        .all()
+    )
+
+    for incident in incidents:
+        incident.status = "CLOSED"
+        incident.resolved_at = datetime.now(timezone.utc)
+        incident.description = (
+            "The container was removed or is no longer managed."
+        )
+
+    db.commit()
+
+
 def get_incidents(
     db: Session
 ):
     incidents = (
         db.query(Incident)
+        .options(selectinload(Incident.root_cause))
         .order_by(Incident.id.desc())
         .all()
     )

@@ -5,6 +5,10 @@ from backend.app.monitoring.health_checker import HealthChecker
 from backend.app.monitoring.incident_generator import IncidentGenerator
 from backend.app.monitoring.temp_folder_check import check_temp_folder
 
+from backend.app.services.anomaly_detection_service import (
+    run_anomaly_detection
+)
+
 from backend.app.services.incident_service import (
     report_incident,
     resolve_recovered_incidents
@@ -32,15 +36,24 @@ class MonitoringService:
             metrics=metrics
         )
 
-        # Step 3: Evaluate health
+        # Step 3: Look for unusual readings, before incidents are opened, so
+        # that the search for a cause can use them. A failure in here must
+        # not stop the monitoring.
+        try:
+            run_anomaly_detection(db)
+        except Exception as e:
+            db.rollback()
+            print(f"[ANOMALY DETECTOR ERROR] {e}")
+
+        # Step 4: Evaluate health
         issues = HealthChecker.evaluate(metrics)
 
-        # Step 4: Generate incident payloads
+        # Step 5: Generate incident payloads
         incidents = IncidentGenerator.generate_incidents(
             issues
         )
 
-        # Step 5: Open an incident for each new problem, or update the one
+        # Step 6: Open an incident for each new problem, or update the one
         # that is already active for the same type
         created = 0
 
@@ -48,10 +61,10 @@ class MonitoringService:
             _, is_new = report_incident(db, incident_data)
             created += is_new
 
-        # Step 6: Resolve incidents whose metric is back to normal
+        # Step 7: Resolve incidents whose metric is back to normal
         resolved = resolve_recovered_incidents(db)
 
-        # Step 7: Check HealStack's own temporary folder
+        # Step 8: Check HealStack's own temporary folder
         temp_created, temp_resolved = check_temp_folder(db)
 
         return {

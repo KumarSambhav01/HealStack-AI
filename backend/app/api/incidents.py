@@ -7,7 +7,8 @@ from backend.app.core.database import get_db
 from backend.app.schemas.incident import (
     IncidentCreate,
     IncidentUpdate,
-    IncidentResponse
+    IncidentResponse,
+    TimelineEvent
 )
 from backend.app.services.incident_service import (
     IncidentConflict,
@@ -17,6 +18,7 @@ from backend.app.services.incident_service import (
     update_incident,
     delete_incident
 )
+from backend.app.services.timeline_service import get_timeline
 
 router = APIRouter(
     prefix="/api/v1/incidents",
@@ -65,6 +67,25 @@ def get_incident(
         )
 
     return incident
+
+
+@router.get(
+    "/{incident_id}/timeline",
+    response_model=List[TimelineEvent]
+)
+def get_incident_timeline(
+    incident_id: int,
+    db: Session = Depends(get_db)
+):
+    incident = get_incident_by_id(db, incident_id)
+
+    if not incident:
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found"
+        )
+
+    return get_timeline(db, incident)
 
 
 @router.put(

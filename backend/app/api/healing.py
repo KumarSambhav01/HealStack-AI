@@ -10,16 +10,20 @@ from backend.app.schemas.healing import (
     ActionStatus,
     HealingActionResponse,
     HealingRequest,
+    HealingSettings,
+    HealingSummary,
     ScenarioResponse
 )
 
 from backend.app.services.healing_service import (
     HealingError,
     execute_healing_action,
-    get_healing_history
+    get_healing_history,
+    get_healing_summary
 )
 
-from backend.app.services.scenario_service import SCENARIOS
+from backend.app.services.scenario_service import SCENARIOS, ScenarioError
+from backend.app.services.settings_service import set_automatic_healing
 
 router = APIRouter(
     prefix="/api/v1/healing",
@@ -61,14 +65,41 @@ def healing_history(
     return get_healing_history(db, incident_id, status, limit, offset)
 
 
+@router.get(
+    "/summary",
+    response_model=HealingSummary
+)
+def healing_summary(
+    db: Session = Depends(get_db)
+):
+    return get_healing_summary(db)
+
+
+@router.put(
+    "/settings",
+    response_model=HealingSettings,
+    dependencies=[Depends(require_healing_key)]
+)
+def change_settings(
+    new: HealingSettings,
+    db: Session = Depends(get_db)
+):
+    """Turn automatic healing on or off."""
+    set_automatic_healing(db, new.automatic)
+    return new
+
+
 @router.post(
     "/scenarios/{name}",
     response_model=ScenarioResponse,
     dependencies=[Depends(require_healing_key)]
 )
 def start_scenario(
-    name: Literal["temp-files", "monitoring", "service"],
+    name: Literal["cpu", "container", "temp-files", "monitoring", "service"],
     db: Session = Depends(get_db)
 ):
     """Cause a controlled problem, to try out healing."""
-    return {"message": SCENARIOS[name](db)}
+    try:
+        return {"message": SCENARIOS[name](db)}
+    except ScenarioError as e:
+        raise HTTPException(status_code=409, detail=str(e))

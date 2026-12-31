@@ -3,7 +3,12 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict
 
-ActionType = Literal["clear_temp_files", "restart_monitor", "restart_service"]
+ActionType = Literal[
+    "clear_temp_files",
+    "restart_monitor",
+    "restart_service",
+    "restart_container"
+]
 
 ActionStatus = Literal["PENDING", "RUNNING", "SUCCEEDED", "FAILED"]
 
@@ -24,11 +29,13 @@ class HealingActionResponse(BaseModel):
     incident_id: int
     incident_title: str
     action_type: str
+    triggered_by: str
     status: str
     verification_status: str
     is_simulated: bool
     logs: str
     error_message: Optional[str]
+    detected_at: datetime
     created_at: datetime
     started_at: Optional[datetime]
     completed_at: Optional[datetime]
@@ -36,3 +43,17 @@ class HealingActionResponse(BaseModel):
 
 class ScenarioResponse(BaseModel):
     message: str
+
+
+class HealingSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    automatic: bool
+
+
+class HealingSummary(BaseModel):
+    automatic: bool
+    fixed: int
+    not_fixed: int
+    # From detecting a problem to confirming that it is gone.
+    average_recovery_seconds: Optional[float]

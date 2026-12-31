@@ -10,6 +10,9 @@ class BackgroundLoop:
     _task = None
     _event_loop = None
 
+    # The error of the last cycle, or None if it went well.
+    last_error = None
+
     @staticmethod
     def interval_seconds() -> float:
         raise NotImplementedError
@@ -22,8 +25,12 @@ class BackgroundLoop:
     def start(cls):
         cls._event_loop = asyncio.get_running_loop()
 
-        if cls._task is None or cls._task.done():
+        if not cls.is_running():
             cls._task = asyncio.create_task(cls._run_forever())
+
+    @classmethod
+    def is_running(cls) -> bool:
+        return cls._task is not None and not cls._task.done()
 
     @classmethod
     async def stop(cls):
@@ -70,8 +77,10 @@ class BackgroundLoop:
             # runs in a thread. Otherwise the whole API would pause with it.
             try:
                 await asyncio.to_thread(cls._run_cycle)
+                cls.last_error = None
 
             except Exception as e:
+                cls.last_error = f"{type(e).__name__}: {e}"
                 print(f"[{cls.__name__} ERROR] {e}")
 
             await asyncio.sleep(cls.interval_seconds())

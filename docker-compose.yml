@@ -17,5 +17,24 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  # A small web server for trying out container healing. Nothing depends on
+  # it, so HealStack may crash and restart it as often as you like.
+  demo:
+    image: nginx:alpine
+    container_name: healstack_demo
+
+    # Docker itself must not restart it: that is HealStack's job.
+    restart: "no"
+
+    # HealStack only touches containers with this label.
+    labels:
+      healstack.managed: "true"
+
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+
 volumes:
   postgres_data:

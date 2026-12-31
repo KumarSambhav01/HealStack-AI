@@ -1,6 +1,6 @@
 import { duration, toMs } from "@/lib/format";
 import { isActive, METRICS } from "@/lib/types";
-import { API_URL, type Overview } from "@/services/api";
+import { API_URL, type SystemState, type UsageHistory } from "@/services/api";
 import { StatusIcon, type Tone } from "./StatusIcon";
 
 const STALE_AFTER_MS = 3 * 60_000;
@@ -11,7 +11,13 @@ interface Status {
   detail: React.ReactNode;
 }
 
-function describe(overview: Overview | null, failed: boolean): Status {
+interface Props {
+  state: SystemState | null;
+  usage: UsageHistory | null;
+  failed: boolean;
+}
+
+function describe({ state, usage, failed }: Props): Status {
   if (failed) {
     return {
       tone: "critical",
@@ -21,18 +27,18 @@ function describe(overview: Overview | null, failed: boolean): Status {
           Nothing is answering properly at {API_URL}. Check that Docker is
           running, then start the backend from the project folder:{" "}
           <code>python -m uvicorn backend.app.main:app --reload --reload-dir backend</code>
-          {overview && " The readings below are from before the connection was lost."}
+          {state && " The readings below are from before the connection was lost."}
         </>
       ),
     };
   }
 
-  if (!overview) {
+  if (!state || !usage) {
     return { tone: "waiting", title: "Connecting", detail: "Loading the latest readings." };
   }
 
-  const active = overview.incidents.filter(isActive);
-  const { latest, fetchedAt } = overview;
+  const active = state.incidents.filter(isActive);
+  const { latest, fetchedAt } = usage;
   const age = latest ? fetchedAt - toMs(latest.created_at) : Infinity;
 
   const stalled = active.some((i) => i.incident_type === "MONITOR_STALLED");
@@ -42,7 +48,9 @@ function describe(overview: Overview | null, failed: boolean): Status {
       tone: "critical",
       title: "Monitoring has stopped",
       detail: stalled
-        ? "No new readings are being saved. Press Heal on the incident below to restart it."
+        ? state.healing.automatic
+          ? "No new readings are being saved. HealStack is about to restart it."
+          : "No new readings are being saved. Press Heal on the incident below to restart it."
         : latest
         ? `The last reading was saved ${duration(age)} ago. Look for errors in the backend terminal.`
         : "No readings have been saved yet. The first one should appear within a minute of starting the backend.",
@@ -65,14 +73,15 @@ function describe(overview: Overview | null, failed: boolean): Status {
     tone: "critical",
     title: metric ? `${metric.name} usage is too high` : newest.title,
     detail: [
+      newest.root_cause && `Likely cause: ${newest.root_cause.cause}.`,
       `Open for ${duration(fetchedAt - toMs(newest.created_at))}.`,
       others > 0 && `${others} other incident${others > 1 ? "s are" : " is"} also open.`,
     ].filter(Boolean).join(" "),
   };
 }
 
-export function StatusBanner(props: { overview: Overview | null; failed: boolean }) {
-  const status = describe(props.overview, props.failed);
+export function StatusBanner(props: Props) {
+  const status = describe(props);
 
   return (
     <div className="banner" role="status">

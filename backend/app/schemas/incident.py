@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, computed_field, field_validator
 
@@ -35,13 +35,32 @@ class IncidentUpdate(BaseModel):
         return value
 
 
+class RootCauseResponse(BaseModel):
+    cause: str
+    confidence: str
+    evidence: List[str]
+
+    class Config:
+        from_attributes = True
+
+
+class TimelineEvent(BaseModel):
+    time: datetime
+    kind: str
+    text: str
+
+
 class IncidentResponse(IncidentBase):
     id: int
     incident_type: str
+    target: Optional[str] = None
     status: str
     created_at: datetime
     updated_at: datetime
     resolved_at: Optional[datetime] = None
+
+    # Empty for incidents from before step 4 and those created by hand.
+    root_cause: Optional[RootCauseResponse] = None
 
     # True when HealStack was off for part of the time, so the real duration
     # is unknown. Only filled in by the incident list.

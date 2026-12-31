@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
@@ -24,9 +24,10 @@ router = APIRouter(
 
 @router.get("/", response_model=List[AnomalyResponse])
 def get_anomalies(
+    limit: Optional[int] = Query(None, ge=1, le=1000),
     db: Session = Depends(get_db)
 ):
-    return get_all_anomalies(db)
+    return get_all_anomalies(db, limit)
 
 
 @router.get("/latest", response_model=Optional[AnomalyResponse])

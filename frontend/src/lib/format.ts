@@ -12,6 +12,17 @@ export const percent = (value: number) => `${value.toFixed(1)}%`;
 export const clock = (ms: number) =>
   new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
+export const clockWithSeconds = (ms: number) =>
+  new Date(ms).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+
+/** Like duration, but exact below a minute: "8 s". */
+export const span = (ms: number) =>
+  ms < 59_500 ? `${Math.max(Math.round(ms / 1000), 1)} s` : duration(ms);
+
 export const dateTime = (ms: number) =>
   new Date(ms).toLocaleString([], {
     day: "numeric",

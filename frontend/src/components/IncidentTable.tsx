@@ -1,33 +1,28 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import { useSystem } from "@/context/SystemContext";
 import { dateTime, duration, toMs } from "@/lib/format";
-import { isActive, type Incident } from "@/lib/types";
+import { isActive, STATUS_NAMES, type Incident } from "@/lib/types";
 import { HealControls } from "./HealControls";
 import { StatusIcon } from "./StatusIcon";
 
 const FIRST_ROWS = 8;
 
-const STATUS_NAMES: Record<string, string> = {
-  OPEN: "Open",
-  HEALING: "Healing",
-  RESOLVED: "Resolved",
-  CLOSED: "Closed",
-};
-
 interface Props {
   incidents: Incident[];
   now: number;
-  onChanged: () => void;
 }
 
-export function IncidentTable({ incidents, now, onChanged }: Props) {
+export function IncidentTable({ incidents, now }: Props) {
+  const { refresh } = useSystem();
   const [message, setMessage] = useState("");
   const [showAll, setShowAll] = useState(false);
 
   if (incidents.length === 0) {
     return (
-      <p className="empty">
+      <p className="panel empty">
         No incidents yet. One opens here when usage goes above its limit.
       </p>
     );
@@ -40,7 +35,7 @@ export function IncidentTable({ incidents, now, onChanged }: Props) {
   return (
     <>
       <p className="result-message" role="status">{message}</p>
-      <div className="table-scroll">
+      <div className="panel table-scroll">
         <table className="stacking">
           <thead>
             <tr>
@@ -56,7 +51,7 @@ export function IncidentTable({ incidents, now, onChanged }: Props) {
               const opened = toMs(incident.created_at);
               const ended = incident.resolved_at ? toMs(incident.resolved_at) : active ? now : null;
               return (
-                <tr key={incident.id}>
+                <tr key={incident.id} className={active ? "active" : undefined}>
                   <td>
                     <span className="status">
                       <StatusIcon tone={active ? "critical" : "good"} size={18} />
@@ -64,12 +59,17 @@ export function IncidentTable({ incidents, now, onChanged }: Props) {
                     </span>
                   </td>
                   <td>
-                    <strong>{incident.title}</strong>
+                    <Link href={`/incidents/${incident.id}`} className="incident-link">
+                      {incident.title}
+                    </Link>
                     {incident.description && <p>{incident.description}</p>}
+                    {incident.root_cause && (
+                      <p>Likely cause: {incident.root_cause.cause}.</p>
+                    )}
                     {active && (
                       <HealControls
                         incident={incident}
-                        onChanged={onChanged}
+                        onChanged={refresh}
                         onMessage={setMessage}
                       />
                     )}

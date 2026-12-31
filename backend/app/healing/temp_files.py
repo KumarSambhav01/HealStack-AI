@@ -11,6 +11,8 @@ TEMP_DIR = Path(__file__).resolve().parents[3] / "runtime" / "temp"
 
 MB = 1024 * 1024
 
+TEST_PREFIX = "healstack-test-"
+
 
 def _is_link(path) -> bool:
     # Windows folders can also be linked with junctions.
@@ -48,6 +50,12 @@ def folder_size_mb() -> float:
             pass  # deleted while we were counting
 
     return total / MB
+
+
+def count_files():
+    """Returns (all files, files written by the test)."""
+    names = [path.name for path in _files(TEMP_DIR)]
+    return len(names), sum(name.startswith(TEST_PREFIX) for name in names)
 
 
 def delete_old_files(min_age_seconds: int, check_time: Callable[[], None]):
@@ -97,7 +105,7 @@ def fill_for_test(target_mb: int):
     number = 0
 
     while folder_size_mb() <= target_mb:
-        path = TEMP_DIR / f"healstack-test-{time.time_ns()}-{number}.tmp"
+        path = TEMP_DIR / f"{TEST_PREFIX}{time.time_ns()}-{number}.tmp"
         path.write_bytes(b"\0" * (file_mb * MB))
         os.utime(path, (two_hours_ago, two_hours_ago))
         number += 1

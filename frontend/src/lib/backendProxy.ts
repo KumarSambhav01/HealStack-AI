@@ -21,7 +21,7 @@ export async function forwardToHealing(request: Request, path: string) {
 
   try {
     const response = await fetch(`${API_URL}/api/v1/healing${path}`, {
-      method: "POST",
+      method: request.method,
       headers: { "Content-Type": "application/json", "X-API-Key": key },
       body: await request.text(),
       cache: "no-store",

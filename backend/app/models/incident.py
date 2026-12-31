@@ -10,8 +10,8 @@ class Incident(Base):
 
     id = Column(Integer, primary_key=True, index=True)
 
-    # CPU, MEMORY, DISK, TEMP_FILES, MONITOR_STALLED, SERVICE_DOWN, or
-    # MANUAL for incidents created through the API
+    # CPU, MEMORY, DISK, TEMP_FILES, MONITOR_STALLED, SERVICE_DOWN,
+    # CONTAINER_DOWN, or MANUAL for incidents created through the API
     incident_type = Column(
         String(50),
         nullable=False,
@@ -19,6 +19,10 @@ class Incident(Base):
         server_default="MANUAL",
         index=True
     )
+
+    # What the incident is about when there can be several of one type:
+    # the name of the container
+    target = Column(String(255), nullable=True)
 
     title = Column(String(255), nullable=False)
 
@@ -50,5 +54,14 @@ class Incident(Base):
     healing_actions = relationship(
         "HealingAction",
         back_populates="incident",
-        passive_deletes="all"
+        passive_deletes="all",
+        order_by="HealingAction.id"
+    )
+
+    root_cause = relationship(
+        "RootCause",
+        back_populates="incident",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True
     )

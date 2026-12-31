@@ -1,66 +1,89 @@
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from backend.app.models.monitoring_metric import MonitoringMetric
-
 from backend.app.ai_engine.anomaly_detector import (
+    METRICS,
+    MIN_HISTORY,
     AnomalyDetector
 )
+from backend.app.models.anomaly import Anomaly
+from backend.app.models.monitoring_metric import MonitoringMetric
+from backend.app.services.settings_service import get_setting, put_setting
 
-from backend.app.services.anomaly_service import (
-    create_anomaly
-)
+LAST_CHECKED = "anomalies_checked_up_to"
+
+# About a day and a half of readings.
+HISTORY_SIZE = 2000
+
+# The most readings to check in one go, such as on the very first run.
+MAX_NEW = 60
+
+# Any fixed number: it names the database lock used below.
+LOCK_ID = 7301
 
 
 def run_anomaly_detection(
     db: Session
 ):
+    """
+    Check the readings that have not been checked yet, each one only once.
+    Returns the new anomalies.
+    """
+    # Two runs at the same time (the scheduler and an API call) would check
+    # the same readings, so the second one waits here for the first.
+    db.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": LOCK_ID})
 
-    metrics = (
+    last_checked = int(get_setting(db, LAST_CHECKED) or 0)
+
+    readings = (
         db.query(MonitoringMetric)
-        .order_by(MonitoringMetric.created_at.asc())
+        .order_by(MonitoringMetric.id.desc())
+        .limit(HISTORY_SIZE + MAX_NEW)
         .all()
-    )
+    )[::-1]
 
-    if len(metrics) < 10:
-        print(
-            "[ANOMALY DETECTOR] "
-            "Not enough data"
-        )
+    unchecked = sum(reading.id > last_checked for reading in readings)
+    new_count = min(unchecked, MAX_NEW, len(readings) - MIN_HISTORY)
+
+    if new_count <= 0:
+        db.commit()
         return []
 
-    dataset = []
+    history, new = readings[:-new_count], readings[-new_count:]
 
-    for metric in metrics:
-
-        dataset.append({
-            "cpu_usage": float(metric.cpu_usage),
-            "memory_usage": float(metric.memory_usage),
-            "disk_usage": float(metric.disk_usage)
-        })
-
-    anomalies = AnomalyDetector.detect(
-        dataset
+    results = AnomalyDetector.detect(
+        [_as_dict(reading) for reading in history],
+        [_as_dict(reading) for reading in new]
     )
 
-    saved = []
-
-    for anomaly in anomalies:
-
-        record = create_anomaly(
-            db=db,
-            metric_type="system_metrics",
-            metric_value=float(
-                anomaly["cpu_usage"]
-            ),
-            anomaly_score=float(1.0),
-            status="detected"
+    saved = [
+        Anomaly(
+            metric_id=reading.id,
+            metric_type=result.metric_type,
+            metric_value=result.metric_value,
+            typical_value=result.typical_value,
+            anomaly_score=result.score,
+            status="detected",
+            created_at=reading.created_at
         )
+        for reading, result in zip(new, results)
+        if result
+    ]
 
-        saved.append(record)
+    db.add_all(saved)
+    put_setting(db, LAST_CHECKED, str(new[-1].id))
+    db.commit()
+
+    for anomaly in saved:
+        db.refresh(anomaly)
 
     print(
-        f"[ANOMALY DETECTOR] "
-        f"{len(saved)} anomalies saved"
+        f"[ANOMALY DETECTOR] Checked: {len(new)} "
+        f"Anomalies: {len(saved)}"
     )
 
     return saved
+
+
+def _as_dict(reading: MonitoringMetric):
+    return {metric: float(getattr(reading, metric)) for metric in METRICS}

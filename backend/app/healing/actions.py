@@ -4,12 +4,13 @@ Nothing here runs a shell command or accepts text from a request.
 """
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List
+from typing import Callable, Dict, List, Optional
 
 from backend.app.core.config import settings
-from backend.app.healing import temp_files
+from backend.app.healing import containers, temp_files
 from backend.app.healing.policy import (
     CLEAR_TEMP_FILES,
+    RESTART_CONTAINER,
     RESTART_MONITOR,
     RESTART_SERVICE
 )
@@ -18,8 +19,10 @@ from backend.app.monitoring.scheduler import MonitoringScheduler
 
 @dataclass
 class ActionRun:
-    """The time limit and the log of one execution."""
+    """The target, the time limit and the log of one execution."""
 
+    # Taken from the incident, never from a request.
+    target: Optional[str] = None
     deadline: float = field(
         default_factory=lambda: (
             time.monotonic() + settings.HEALING_TIMEOUT_SECONDS
@@ -66,8 +69,14 @@ def restart_service(run: ActionRun):
     run.log("Simulated a service restart. No real service was touched.")
 
 
+def restart_container(run: ActionRun):
+    containers.restart(run.target)
+    run.log(f"Restarted the container {run.target}.")
+
+
 ACTIONS: Dict[str, Action] = {
     CLEAR_TEMP_FILES: Action(clear_temp_files),
     RESTART_MONITOR: Action(restart_monitor),
-    RESTART_SERVICE: Action(restart_service, is_simulated=True)
+    RESTART_SERVICE: Action(restart_service, is_simulated=True),
+    RESTART_CONTAINER: Action(restart_container)
 }

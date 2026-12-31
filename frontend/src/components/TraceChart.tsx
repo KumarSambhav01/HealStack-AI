@@ -14,6 +14,8 @@ interface Props {
   limit: number;
   points: Point[];
   hovered: Point | null;
+  /** Readings that anomaly detection found unusual. */
+  anomalies: Point[];
   incidents: Incident[];
   showAxis: boolean;
   onHover: (ms: number) => void;
@@ -110,6 +112,14 @@ export function TraceChart(props: Props) {
           />
           <path className="line" d={line(run)} />
         </g>
+      ))}
+
+      {props.anomalies.map((point) => (
+        <path
+          key={point.ms}
+          className="anomaly"
+          d={`M${x(point.ms)} ${y(point.value) - 7}l7 7l-7 7l-7 -7Z`}
+        />
       ))}
 
       {hovered && (

@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -10,6 +10,7 @@ from backend.app.healing.policy import MAX_FAILED_ATTEMPTS, recommend_action
 from backend.app.healing.verifier import last_metric_id, verify
 from backend.app.models.healing_action import HealingAction
 from backend.app.models.incident import Incident
+from backend.app.services.settings_service import is_automatic_healing_on
 
 UNFINISHED_STATUSES = ("PENDING", "RUNNING")
 
@@ -27,7 +28,26 @@ def _now():
     return datetime.now(timezone.utc)
 
 
-def _reserve(db: Session, incident_id: int, action_type: str) -> HealingAction:
+def count_failed_attempts(db: Session, incident_id: int) -> int:
+    return (
+        db.query(HealingAction)
+        .filter(
+            HealingAction.incident_id == incident_id,
+            or_(
+                HealingAction.status == "FAILED",
+                HealingAction.verification_status == "NOT_RECOVERED"
+            )
+        )
+        .count()
+    )
+
+
+def _reserve(
+    db: Session,
+    incident_id: int,
+    action_type: str,
+    triggered_by: str
+) -> HealingAction:
     """
     Check every rule and record the attempt before anything runs.
     The incident row is locked, so two requests can't pass at the same time.
@@ -55,17 +75,7 @@ def _reserve(db: Session, incident_id: int, action_type: str) -> HealingAction:
     if incident.status != "OPEN":
         raise HealingError(409, f"This incident is {incident.status.lower()}")
 
-    failed_attempts = (
-        db.query(HealingAction)
-        .filter(
-            HealingAction.incident_id == incident_id,
-            or_(
-                HealingAction.status == "FAILED",
-                HealingAction.verification_status == "NOT_RECOVERED"
-            )
-        )
-        .count()
-    )
+    failed_attempts = count_failed_attempts(db, incident_id)
 
     if failed_attempts >= MAX_FAILED_ATTEMPTS:
         raise HealingError(
@@ -77,6 +87,7 @@ def _reserve(db: Session, incident_id: int, action_type: str) -> HealingAction:
     action = HealingAction(
         incident_id=incident_id,
         action_type=action_type,
+        triggered_by=triggered_by,
         is_simulated=ACTIONS[action_type].is_simulated
     )
     db.add(action)
@@ -95,7 +106,8 @@ def _reserve(db: Session, incident_id: int, action_type: str) -> HealingAction:
 def execute_healing_action(
     db: Session,
     incident_id: int,
-    action_type: str
+    action_type: str,
+    triggered_by: str = "MANUAL"
 ) -> HealingAction:
     """
     Run one approved action for an incident and record what happened.
@@ -104,19 +116,20 @@ def execute_healing_action(
     does not raise: its record is returned with the FAILED status.
     """
     try:
-        record = _reserve(db, incident_id, action_type)
+        record = _reserve(db, incident_id, action_type, triggered_by)
     except HealingError:
         db.rollback()
         raise
 
     incident_type = record.incident.incident_type
+    target = record.incident.target
     metric_id_before = last_metric_id(db)
 
     record.status = "RUNNING"
     record.started_at = _now()
     db.commit()
 
-    run = ActionRun()
+    run = ActionRun(target=target)
     error = None
     verification = "SKIPPED"
 
@@ -131,7 +144,9 @@ def execute_healing_action(
     # and the incident stays open.
     if status == "SUCCEEDED" and not record.is_simulated:
         try:
-            recovered, evidence = verify(db, incident_type, metric_id_before)
+            recovered, evidence = verify(
+                db, incident_type, metric_id_before, target
+            )
             verification = "RECOVERED" if recovered else "NOT_RECOVERED"
             run.log(evidence)
         except Exception as e:
@@ -155,6 +170,7 @@ def execute_healing_action(
 
     print(
         f"[HEALING] Incident={incident_id} Action={action_type} "
+        f"Trigger={triggered_by} "
         f"Status={status} Verification={verification}"
     )
 
@@ -183,6 +199,27 @@ def get_healing_history(
         .limit(limit)
         .all()
     )
+
+
+def get_healing_summary(db: Session) -> dict:
+    real = db.query(HealingAction).filter(HealingAction.is_simulated.is_(False))
+    fixed = real.filter(HealingAction.verification_status == "RECOVERED")
+    finished = real.filter(HealingAction.status.not_in(UNFINISHED_STATUSES))
+
+    average = (
+        fixed.join(HealingAction.incident)
+        .with_entities(func.avg(
+            HealingAction.completed_at - Incident.created_at
+        ))
+        .scalar()
+    )
+
+    return {
+        "automatic": is_automatic_healing_on(db),
+        "fixed": fixed.count(),
+        "not_fixed": finished.count() - fixed.count(),
+        "average_recovery_seconds": average and average.total_seconds()
+    }
 
 
 def recover_interrupted_actions(db: Session) -> int:
