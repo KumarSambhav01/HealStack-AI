@@ -16,7 +16,8 @@ SCORE_THRESHOLD = 0.65
 
 # The forest only knows "different", not "different enough to matter": on a
 # quiet computer it would report 6% CPU after hours of 2%. So a metric also
-# has to be this many percentage points away from its usual value.
+# has to be this many percentage points above its usual value. Unusually low
+# usage is never a problem, so it does not count.
 MIN_DIFFERENCE = 10
 
 
@@ -49,20 +50,17 @@ class AnomalyDetector:
         scores = -model.score_samples(current)
 
         typical = past.median()
-        differences = (current - typical).abs()
+        differences = current - typical
 
         # A forest can't look beyond what it has seen: to it, 97% memory is
         # the same as the highest value so far, even if that was 82%. So a
-        # value far outside the range of the past always counts.
-        beyond = pd.concat([
-            current - past.max(),
-            past.min() - current
-        ]).groupby(level=0).max()
+        # value far above everything in the past always counts.
+        beyond = current - past.max()
 
         results = []
 
         for position, score in enumerate(scores):
-            # The metric that is furthest from normal explains the anomaly.
+            # The metric that is furthest above normal explains the anomaly.
             metric = differences.iloc[position].idxmax()
             is_unusual = score >= SCORE_THRESHOLD
 

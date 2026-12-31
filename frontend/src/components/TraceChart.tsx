@@ -114,6 +114,11 @@ export function TraceChart(props: Props) {
         </g>
       ))}
 
+      {hovered && (
+        <line className="crosshair" x1={x(hovered.ms)} x2={x(hovered.ms)} y1={TOP} y2={bottom} />
+      )}
+      {marker && <circle className="dot" cx={x(marker.ms)} cy={y(marker.value)} r={4.5} />}
+      {/* On top of the dot, which would hide the newest one. */}
       {props.anomalies.map((point) => (
         <path
           key={point.ms}
@@ -121,11 +126,6 @@ export function TraceChart(props: Props) {
           d={`M${x(point.ms)} ${y(point.value) - 7}l7 7l-7 7l-7 -7Z`}
         />
       ))}
-
-      {hovered && (
-        <line className="crosshair" x1={x(hovered.ms)} x2={x(hovered.ms)} y1={TOP} y2={bottom} />
-      )}
-      {marker && <circle className="dot" cx={x(marker.ms)} cy={y(marker.value)} r={4.5} />}
       {hovered && (
         <text
           className="hover-value"

@@ -76,6 +76,14 @@ def test_small_changes_on_a_quiet_computer_are_ignored(client, db):
     assert client.post(RUN).json() == []
 
 
+def test_unusually_low_usage_is_not_reported(client, db):
+    random.seed(1)
+    add(db, 100, cpu=60, memory=80)
+    client.post(RUN)
+    add(db, 1, cpu=1, memory=20)
+    assert client.post(RUN).json() == []
+
+
 def test_normal_days_give_few_false_alarms(db):
     random.seed(7)
     for _ in range(10):
