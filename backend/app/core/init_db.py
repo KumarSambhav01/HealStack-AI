@@ -1,15 +1,20 @@
-from backend.app.core.database import engine, Base
+from pathlib import Path
 
-from backend.app.models.incident import Incident
-from backend.app.models.monitoring_metric import MonitoringMetric
-from backend.app.models.anomaly import Anomaly
+from alembic import command
+from alembic.config import Config
+
+ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 
 def init_db():
+    """
+    Bring the database up to the latest migration.
 
-    print(Base.metadata.tables.keys())
+    Safe to run on every start: it does nothing when already up to date.
+    """
+    command.upgrade(Config(str(ALEMBIC_INI)), "head")
 
-    Base.metadata.create_all(bind=engine)
+    print("[DATABASE] Schema is up to date")
 
 
 if __name__ == "__main__":

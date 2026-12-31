@@ -9,6 +9,15 @@ class Incident(Base):
 
     id = Column(Integer, primary_key=True, index=True)
 
+    # CPU, MEMORY, DISK, or MANUAL for incidents created through the API
+    incident_type = Column(
+        String(50),
+        nullable=False,
+        default="MANUAL",
+        server_default="MANUAL",
+        index=True
+    )
+
     title = Column(String(255), nullable=False)
 
     description = Column(Text, nullable=True)
@@ -31,3 +40,5 @@ class Incident(Base):
         server_default=func.now(),
         onupdate=func.now()
     )
+
+    resolved_at = Column(DateTime(timezone=True), nullable=True)

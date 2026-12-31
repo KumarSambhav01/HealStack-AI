@@ -1,0 +1,21 @@
+from alembic import context
+
+from backend.app.core.database import Base, engine
+
+# Import every model so Alembic can compare them with the database.
+from backend.app.models.anomaly import Anomaly  # noqa: F401
+from backend.app.models.incident import Incident  # noqa: F401
+from backend.app.models.monitoring_metric import MonitoringMetric  # noqa: F401
+
+
+if context.is_offline_mode():
+    raise SystemExit("Offline migrations are not supported.")
+
+with engine.connect() as connection:
+    context.configure(
+        connection=connection,
+        target_metadata=Base.metadata
+    )
+
+    with context.begin_transaction():
+        context.run_migrations()

@@ -3,3 +3,13 @@ __pycache__
 *.pyc
 .build
 venv/
+
+# Frontend
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.env.local
+
+# Tests
+.pytest_cache/

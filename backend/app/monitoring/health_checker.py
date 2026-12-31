@@ -1,11 +1,22 @@
+from backend.app.core.config import settings
+
+
 class HealthChecker:
     """
     Evaluates system metrics and determines health status.
     """
 
-    CPU_THRESHOLD = 90
-    MEMORY_THRESHOLD = 85
-    DISK_THRESHOLD = 90
+    CPU_THRESHOLD = settings.CPU_THRESHOLD
+    MEMORY_THRESHOLD = settings.MEMORY_THRESHOLD
+    DISK_THRESHOLD = settings.DISK_THRESHOLD
+
+    @classmethod
+    def thresholds(cls):
+        return {
+            "cpu_usage": cls.CPU_THRESHOLD,
+            "memory_usage": cls.MEMORY_THRESHOLD,
+            "disk_usage": cls.DISK_THRESHOLD
+        }
 
     @classmethod
     def evaluate(cls, metrics: dict):
@@ -41,4 +52,4 @@ class HealthChecker:
                 }
             )
 
-        return issues
+        return issues

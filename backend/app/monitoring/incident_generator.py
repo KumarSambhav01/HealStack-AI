@@ -10,6 +10,7 @@ class IncidentGenerator:
         for issue in issues:
             incidents.append(
                 {
+                    "incident_type": issue["type"],
                     "title": f"{issue['type']} Usage Critical",
                     "description": (
                         f"{issue['message']}. "
@@ -19,4 +20,4 @@ class IncidentGenerator:
                 }
             )
 
-        return incidents
+        return incidents
